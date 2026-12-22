@@ -75,6 +75,14 @@
  function evaluate(p){
   portfolioValid(p);
   const map=new Map(p.positions.map(s=>[s.id,{...s,quantityMicro:s.quantityMicro,costBasisCents:s.costBasisCents}]));
+  // Closed lines stay in the report. Opening balances are never purchases.
+  const totals=new Map();
+  function line(id){
+   if(!totals.has(id))totals.set(id,{id,boughtMicro:0,soldMicro:0,buysCents:0,salesCents:0,
+    realizedCents:0,dividendsCents:0,tradeFeesCents:0});
+   return totals.get(id);
+  }
+  for(const id of map.keys())line(id);
   let cash=p.openingCashCents,realized=0,dividends=0,directFees=0,netFlow=0;
   const ops=p.operations.slice().sort((a,b)=>a.date.localeCompare(b.date)||String(a.order||a.id).localeCompare(String(b.order||b.id)));
   const ids=new Set();
@@ -94,19 +102,26 @@
     cash-=amt;directFees+=amt;
    }else if(o.type==='dividend'){
     if(!amt||fee)throw Error('Dividende invalide');
+    if(o.securityId){
+     if(!map.has(o.securityId)&&!(p.catalog||[]).some(s=>s.id===o.securityId))throw Error('Titre du dividende introuvable.');
+     line(o.securityId).dividendsCents+=amt;
+    }
     cash+=amt;dividends+=amt;
    }else if(o.type==='buy'||o.type==='sell'){
     const q=safeInt(o.quantityMicro,'Quantité'),u=safeInt(o.unitPriceUnits,'Prix');
     if(!q||!u||!o.securityId||fee<0)throw Error('Quantité, titre et prix requis');
     const gross=tradeCents(q,u);
     if(!gross)throw Error('Montant de transaction trop faible');
+    const t=line(o.securityId);
+    t.tradeFeesCents+=fee;
     if(o.type==='buy'){
      const total=gross+fee;
      if(total>cash)throw Error('Liquidités insuffisantes pour cet achat et ses frais');
      cash-=total;
+     t.boughtMicro+=q;t.buysCents+=total;
      if(!pos){
       const catalog=(p.catalog||[]).find(x=>x.id===o.securityId);
-      if(!catalog)throw Error('Titre absent du catalogue de démonstration');
+      if(!catalog)throw Error('Titre absent du portefeuille');
       pos={...catalog,quantityMicro:0,costBasisCents:0};
       map.set(pos.id,pos);
      }
@@ -118,6 +133,8 @@
      if(gross<fee)throw Error('Frais supérieurs au produit de la vente');
      const cost=q===pos.quantityMicro?pos.costBasisCents:
       roundRatio(BigInt(pos.costBasisCents)*BigInt(q),BigInt(pos.quantityMicro));
+     t.soldMicro+=q;t.salesCents+=gross-fee;
+     t.realizedCents+=gross-fee-cost;
      realized+=gross-fee-cost;
      pos.costBasisCents-=cost;
      pos.quantityMicro-=q;
@@ -144,7 +161,26 @@
   const unrealized=performanceComplete?rows.reduce((n,s)=>n+s.unrealizedCents,0):null;
   const profit=performanceComplete?realized+unrealized+dividends-directFees:null;
   for(const s of rows)s.weight=priced&&securities>0?(s.marketValueCents/securities):null;
-  return{cashCents:cash,netFlowCents:netFlow,securitiesCents:priced?securities:null,
+  const openings=new Map(p.positions.map(s=>[s.id,s]));
+  const active=new Map(rows.map(s=>[s.id,s]));
+  const lines=[...totals.values()].map(t=>{
+   const start=openings.get(t.id),held=active.get(t.id);
+   const meta=map.get(t.id)||(p.catalog||[]).find(s=>s.id===t.id);
+   const base=start?.costBasisCents===null?null:(start?.costBasisCents||0)+t.buysCents;
+   const income=t.realizedCents+t.dividendsCents;
+   const latent=held?held.unrealizedCents:0;
+   const average=(amount,q)=>q?roundRatio(BigInt(amount)*100000000n,BigInt(q)):null;
+   return{...t,name:meta.name||meta.symbol,assetType:meta.assetType,
+    openingMicro:start?.quantityMicro||0,heldMicro:held?.quantityMicro||0,
+    buyUnits:average(t.buysCents,t.boughtMicro),sellUnits:average(t.salesCents,t.soldMicro),
+    averageCostUnits:held?.averageCostUnits??null,unrealizedCents:latent,
+    incomePct:base>0?income/base*100:null,profitCents:latent===null?null:income+latent};
+  });
+  for(const n of [netFlow,realized,dividends,directFees,securities,valued,profit,...lines.flatMap(t=>
+   [t.boughtMicro,t.soldMicro,t.buysCents,t.salesCents,t.tradeFeesCents,t.profitCents])]){
+   if(n!==null&&!Number.isSafeInteger(n))throw Error('Cumul hors limites financières.');
+  }
+  return{lines,cashCents:cash,netFlowCents:netFlow,securitiesCents:priced?securities:null,
    valueCents:valued,realizedCents:realized,unrealizedCents:unrealized,
    dividendsCents:dividends,directFeesCents:directFees,profitCents:profit,
    priced,performanceComplete,missingQuote,missingCost,positions:rows,operations:ops};
@@ -199,7 +235,7 @@
  // Replay the historical journal and only use quotes known on or before the snapshot day.
  // This is a simulated snapshot based on last available manual quotations, never a
  // claim that each quote was observed on the snapshot date.
- function snapshotAt(p,onDate){
+ function evaluateAt(p,onDate){
   assertDate(onDate);
   if(onDate<p.openingDate)throw Error('Valorisation antérieure à la reprise du portefeuille.');
   const history=p.quoteHistory||{},asOf={};
@@ -212,7 +248,10 @@
    if(eligible.length)asOf[id]=eligible.at(-1);
   }
   const pastOperations=p.operations.filter(o=>o.date<=onDate);
-  const result=evaluate({...p,operations:pastOperations,quotes:asOf});
+  return evaluate({...p,operations:pastOperations,quotes:asOf});
+ }
+ function snapshotAt(p,onDate){
+  const result=evaluateAt(p,onDate);
   if(result.valueCents===null)
    throw Error('Cours datés manquants pour une ou plusieurs positions à cette date.');
   const evidence=result.positions.map(s=>({securityId:s.id,quoteDate:s.quote.date,source:s.quote.source,
@@ -329,6 +368,51 @@
    sectors:group(s=>s.sector||'Non renseigné'),
    geographies:group(s=>s.geography||'Non renseigné')};
  }
+ // One cut-off for journal, quotes and cash. Never use the current quote for a past year.
+ function report(p,asOf){
+  const end=evaluateAt(p,asOf),year=Number(asOf.slice(0,4)),first=year+'-01-01';
+  const prior=p.openingDate<first?evaluateAt(p,(year-1)+'-12-31'):null;
+  const months=Array.from({length:12},()=>({deposits:0,withdrawals:0,dividends:0,payments:[],expected:[]}));
+  const names=new Map(end.lines.map(s=>[s.id,s.name]));
+  let deposited=0,withdrawn=0;
+  for(const o of end.operations){
+   if(o.type==='deposit')deposited+=o.amountCents;
+   if(o.type==='withdrawal')withdrawn+=o.amountCents;
+   if(o.date<first)continue;
+   const m=months[Number(o.date.slice(5,7))-1];
+   if(o.type==='deposit')m.deposits+=o.amountCents;
+   if(o.type==='withdrawal')m.withdrawals+=o.amountCents;
+   if(o.type==='dividend'){
+    m.dividends+=o.amountCents;
+    m.payments.push({name:names.get(o.securityId)||'Non attribué',date:o.date,cents:o.amountCents});
+   }
+  }
+  for(const s of end.positions){
+   for(const n of new Set(s.strategy?.dividendMonths||[])){
+    if(Number.isInteger(n)&&months[n-1])months[n-1].expected.push(s.name||s.symbol);
+   }
+  }
+  const zeroStart=!p.positions.length&&!p.openingCashCents;
+  const opening=zeroStart?0:p.openingNetCents;
+  const net=p.openingCashConfirmed&&Number.isSafeInteger(opening)?opening+end.netFlowCents:null;
+  const value=p.openingCashConfirmed?end.valueCents:null;
+  const gain=value===null||net===null?null:value-net;
+  const annualFlow=end.netFlowCents-(prior?.netFlowCents||0);
+  // A pre-existing portfolio needs a market baseline before measuring this year's change.
+  const initial=prior?prior.valueCents:zeroStart?0:null;
+  const annualGain=initial===null||value===null?null:value-initial-annualFlow;
+  const annualDeposits=months.reduce((n,m)=>n+m.deposits,0);
+  const annualWithdrawals=months.reduce((n,m)=>n+m.withdrawals,0);
+  for(const n of [deposited,withdrawn,net,gain,annualGain,annualDeposits,annualWithdrawals]){
+   if(n!==null&&!Number.isSafeInteger(n))throw Error('Cumul hors limites financières.');
+  }
+  return{end,months,net,value,gain,annualGain,annualDeposits,annualWithdrawals,
+   annualDividends:end.dividendsCents-(prior?.dividendsCents||0),
+   annualRealized:end.realizedCents-(prior?.realizedCents||0),
+   annualFees:end.directFeesCents-(prior?.directFeesCents||0),
+   annualPct:annualGain!==null&&initial+annualDeposits>0?100*annualGain/(initial+annualDeposits):null,
+   roi:net>0&&gain!==null?gain/net*100:null};
+ }
  function demo(){
   const raw=[
    ['dsy','Dassault Systèmes',40,'Action'],
@@ -349,6 +433,6 @@
    snapshots:[{date:'2026-11-04',valueCents:378869,source:'Valeur totale fournie'}]}],
    selectedId:'pea-demo'};
  }
- return Object.freeze({SUPPORTED,cents,quantity,price,tradeCents,dateValid,isinValid,micValid,evaluate,appendOperation,previewOperation,setQuote,
+ return Object.freeze({SUPPORTED,cents,quantity,price,tradeCents,dateValid,isinValid,micValid,evaluate,report,appendOperation,previewOperation,setQuote,
   setOpeningPosition,snapshotAt,chartSeries,periodPerformance,allocationBreakdown,cadValue,demo,Q_SCALE,PRICE_SCALE});
 });

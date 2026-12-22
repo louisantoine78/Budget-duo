@@ -19,7 +19,7 @@
   if(!c?.active)throw Error('Connecte-toi à TRACE pour importer une capture.');
   const used=new Set(c.operations.map(o=>o.accountId));
   return c.accounts.filter(a=>a.owner===c.viewer&&!a.archived&&a.savingsTracking!=='linked'&&
-   !['CELI','Épargne','Livret','Savings'].includes(a.type)&&!used.has(a.id));
+   !['CELI','Épargne','Livret','Savings','Assurance-vie','Épargne salariale','Dépôt de garantie','Placement sur relevé'].includes(a.type)&&!used.has(a.id));
  }
  const account=()=>accounts().find(a=>a.id===accountId);
  function current(){
@@ -35,11 +35,12 @@
  }
  const field=(title,id,value='',type='text',attrs='')=>'<label class="wcap-field">'+esc(title)+
   '<input id="'+id+'" type="'+type+'" value="'+esc(value)+'" '+attrs+'></label>';
+ function positions(p){return E.evaluate(p).positions;}
  function matches(p,name){
   const label=P.normalized(name);
-  const exact=p.positions.filter(s=>P.normalized(s.name)===label);
+  const exact=positions(p).filter(s=>P.normalized(s.name)===label);
   if(exact.length===1)return exact[0].id;
-  const near=p.positions.filter(s=>label.length>=12&&
+  const near=positions(p).filter(s=>label.length>=12&&
     (P.normalized(s.name).startsWith(label)||label.startsWith(P.normalized(s.name))));
   return near.length===1?near[0].id:'';
  }
@@ -48,7 +49,7 @@
   const chosen=matched?'id:'+matched:r.truncated||!r.consistent||restricted?'skip':'new';
   const options='<option value="skip" '+(chosen==='skip'?'selected':'')+'>Ne pas modifier</option>'+
    (!restricted?'<option value="new" '+(chosen==='new'?'selected':'')+'>Nouvelle position initiale</option>':'')+
-   p.positions.map(s=>'<option value="id:'+esc(s.id)+'" '+(chosen==='id:'+s.id?'selected':'')+'>'+
+   positions(p).map(s=>'<option value="id:'+esc(s.id)+'" '+(chosen==='id:'+s.id?'selected':'')+'>'+
     'Mettre à jour · '+esc(s.name)+'</option>').join('');
   return '<div class="wcap-row" data-capture-row="'+i+'">'+
    '<div class="wcap-row-head"><strong>Ligne '+(i+1)+'</strong><small>'+
@@ -192,7 +193,7 @@
    const id=action==='new'?'new:'+P.normalized(name):action.slice(3);
    if(taken.has(id))throw Error('Une même position figure plusieurs fois dans cet import.');
    taken.add(id);
-   if(action.startsWith('id:')&&!p.positions.some(s=>s.id===id))
+   if(action.startsWith('id:')&&!positions(p).some(s=>s.id===id))
     throw Error('La position cible a changé : recommence l’import.');
    if(action==='new'&&p.positions.some(s=>P.normalized(s.name)===P.normalized(name)))
     throw Error('Un titre existe déjà avec ce nom : associe-le au lieu de le dupliquer.');
@@ -244,7 +245,7 @@
    // Preserve previous reconciliation evidence while withholding verified totals until reviewed.
    if(applied.length)next={...next,status:'draft'};
    const missingPositions=summary.securitiesCents!==null&&
-    (proposal.summary.partial||reviews.filter(x=>x.status==='capturé').length<next.positions.length);
+    (proposal.summary.partial||reviews.filter(x=>x.status==='capturé').length<positions(next).length);
    next={...next,brokerCapture:{
     date,source:'Capture de portefeuille confirmée',currency:p.currency,
     cashCents:summary.cashCents,securitiesCents:summary.securitiesCents,

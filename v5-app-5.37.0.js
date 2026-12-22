@@ -1,4 +1,4 @@
-(()=>{'use strict';window.__TRACE_BUILD__='5.37.19';window.__TRACE_PUBLIC_RELEASE__='2.0.2';
+(()=>{'use strict';window.__TRACE_BUILD__='5.37.20';window.__TRACE_PUBLIC_RELEASE__='2.0.2';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const now=new Date(),CM=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`;
 const money=v=>new Intl.NumberFormat('fr-CA',{style:'currency',currency:'CAD',maximumFractionDigits:0}).format(Number(v||0));
@@ -2479,11 +2479,11 @@ function openManualTransaction(preferredKind='expense'){
   catch(e){btn.disabled=false;btn.textContent='Réessayer';error.textContent='Enregistrement impossible : '+String(e.message||e);}
  };
 }
-function openInvestmentAccountAdd(){
+function openInvestmentAccountAdd(placement=false){
   openSheet('Ajouter un compte',
     '<div class="settings-hero"><span class="pico large">'+uiIcon('chart')+'</span><div><b>Nouveau compte de patrimoine</b><small>Ajoute le compte maintenant ; les opérations et la valorisation viendront ensuite.</small></div></div>'+
     '<label class="label2">Nom du compte</label><input class="input" id="investmentAccountName" type="text" maxlength="60" placeholder="Ex. Mon PEA, assurance-vie, CELI">'+
-    '<div class="formrow"><div><label class="label2">Type</label><select class="input" id="investmentAccountType"><option value="CELI">CELI</option><option value="Épargne">Épargne</option><option value="Livret">Livret</option><option value="PEA">PEA</option><option value="Assurance-vie">Assurance-vie</option><option value="REER">REER</option><option value="Courtage">Courtage</option><option value="Autre">Autre</option></select></div>'+
+    '<div class="formrow"><div><label class="label2">Type</label><select class="input" id="investmentAccountType"><option value="CELI">CELI</option><option value="Épargne">Épargne</option><option value="Livret">Livret</option><option value="PEA">PEA</option><option value="Assurance-vie">Assurance-vie</option><option value="REER">REER</option><option value="Courtage">Compte-titres / courtage</option><option value="CELI titres">CELI de placement</option><option value="Crypto">Crypto</option><option value="Épargne salariale">Épargne salariale</option><option value="Dépôt de garantie">Dépôt de garantie</option><option value="Placement sur relevé">Autre placement sur relevé</option><option value="Autre">Autre</option></select></div>'+
     '<div><label class="label2">Devise</label><select class="input" id="investmentAccountCurrency"><option value="CAD">CAD</option><option value="EUR">EUR</option><option value="USD">USD</option><option value="GBP">GBP</option><option value="CHF">CHF</option></select></div></div>'+
     '<p class="trace-intl-help" id="investmentTypeHelp" role="status"></p>'+
     '<div id="newSavingsReference" class="trace-savings-reference"><div class="empty-note">Les transferts confirmés alimenteront ce compte d’épargne. Pour commencer à calculer son solde, indique sa référence bancaire.</div>'+
@@ -2493,13 +2493,18 @@ function openInvestmentAccountAdd(){
     '<button class="primary full" id="saveInvestmentAccount" type="button" style="margin-top:18px">Ajouter le compte</button>'+
     '<button class="secondary full" id="cancelInvestmentAccount" type="button" style="margin-top:8px">Annuler</button>'
   );
+  if(placement===true)$('#investmentAccountType').value='PEA';
   $('#cancelInvestmentAccount').onclick=closeSheet;
   const refreshSavings=()=>{
    const saving=['CELI','Épargne','Livret'].includes($('#investmentAccountType').value);
    $('#newSavingsReference').classList.toggle('hidden',!saving);
    const chosen=$('#investmentAccountType').value;
    $('#investmentTypeHelp').textContent=chosen==='Assurance-vie'?
-    'Assurance-vie : placement en fonds euros et/ou unités de compte. Ajoute les supports et leur valorisation de rachat dans le suivi des investissements ; ce n’est pas un compte courant.':'';
+    'Assurance-vie : placement en fonds euros et/ou unités de compte. Ajoute les supports et leur valorisation de rachat dans le suivi des investissements ; ce n’est pas un compte courant.':
+    ['Épargne salariale','Dépôt de garantie','Placement sur relevé'].includes(chosen)?
+    'Suivi par relevé daté avec deux montants, le net versé et la valeur actuelle.':
+    saving?'Solde suivi avec les virements bancaires. Pour des titres, choisis un compte de placement.':
+    'Suivi par titre, avec achats, ventes, cours et dividendes.';
    $('#newSavingsAmountLabel').textContent='Solde réel à cette date ('+$('#investmentAccountCurrency').value+')';
   };
   $('#investmentAccountType').onchange=refreshSavings;
@@ -5680,10 +5685,10 @@ function linkedSavingsMovements(account){
   ((t.type==='external_transfer'&&t.transferPurpose==='savings')||
    (t.type==='external_refund'&&t.transferPurpose==='savings_withdrawal')));
 }
-function savingsLedger(account){
+function savingsLedger(account,cutoff=null){
  const I=window.TraceInternational,code=I.currency(account),configured=isReadySavingsAccount(account);
  const base=configured?I.exactMoney(account.openingBalance):null;
- const movements=linkedSavingsMovements(account);
+ const movements=linkedSavingsMovements(account).filter(t=>!cutoff||t.date<=cutoff);
  const native=movements.map(t=>I.amountOnInvestment(t,account,state.accounts.find(a=>a.id===t.accountId)));
  const complete=configured&&native.every(n=>n!==null),
   net=complete?movements.reduce((n,t,i)=>n+(t.type==='external_transfer'?1:-1)*Math.round(native[i]*100),0)/100:null,
@@ -5697,7 +5702,7 @@ function savingsLedger(account){
   performance:0,estimated:true};
 }
 function portfolioLedger(account,override=null,removeId=null,cutoff=null){
- if(account.savingsTracking==='linked')return savingsLedger(account);
+ if(account.savingsTracking==='linked')return savingsLedger(account,cutoff);
  const ops=state.investmentOperations.filter(o=>o.accountId===account.id&&
   (!o.status||o.status==='confirmed')&&o.id!==removeId&&(!override||o.id!==override.id));
  if(override)ops.push(override);
@@ -5773,6 +5778,7 @@ function editSavingsReference(account){
   '<div class="empty-note">Indique le solde réel à la fin d’une date choisie. Les virements des jours suivants viendront s’ajouter ou se soustraire automatiquement.</div>'+
   '<label class="label2">Date du solde</label><input class="input" type="date" id="savingsOpeningDate" value="'+esc(account.openingDate||localDateISO())+'">'+
   '<label class="label2">Solde à cette date ('+window.TraceInternational.currency(account)+')</label><input class="input" inputmode="decimal" type="number" step=".01" min="0" id="savingsOpeningAmount" value="'+(ready?Number(account.openingBalance).toFixed(2):'')+'" placeholder="0,00">'+
+  '<label class="label2">Versements nets cumulés à cette date (facultatif)</label><input class="input" type="number" min="0" step=".01" inputmode="decimal" id="savingsOpeningNet" value="'+(Number.isSafeInteger(account.openingNetCents)?(account.openingNetCents/100).toFixed(2):'')+'">'+
   '<button class="primary full" id="savingsOpeningSave">Enregistrer la référence</button>'+
   '<button class="secondary full" id="savingsOpeningCancel">Annuler</button>'+traceFeedback());
  $('#savingsOpeningCancel').onclick=()=>openSavingsAccount(account);
@@ -5781,7 +5787,9 @@ function editSavingsReference(account){
   if(!smartStrictDate(date)||amount===null||amount<0||amount>1e10){
    $('#traceFeedback').textContent='Vérifie le solde et la date.';return;
   }
-  const next={...account,openingDate:date,openingBalance:amount};
+  const netRaw=$('#savingsOpeningNet').value,net=netRaw?window.TraceInternational.exactMoney(netRaw):null;
+  if(netRaw&&(net===null||net<0||net>1e10)){$('#traceFeedback').textContent='Vérifie les versements nets.';return;}
+  const next={...account,openingDate:date,openingBalance:amount,openingNetCents:net===null?null:Math.round(net*100)};
   $('#savingsOpeningSave').disabled=true;
   try{await saveDocument('investment_accounts',next);Object.assign(account,next);renderWealth();openSavingsAccount(account);}
   catch(e){$('#savingsOpeningSave').disabled=false;traceNotice(e);}
@@ -6045,9 +6053,10 @@ function renderWealth(){
    !state.investmentOperations.some(o=>o.accountId===a.id)&&p.value===0;
   const evidence=!isSavings?a.investments201?.brokerCapture:null;
   const detailed=a.investments201;
+  const statement=detailed?.snapshots?.findLast(x=>x.confirmed===true&&Number.isSafeInteger(x.netCents));
   const hasInsurance=!isSavings&&a.type==='Assurance-vie'&&Boolean(detailed?.insurance);
   const hasDetailedPositions=!isSavings&&Array.isArray(detailed?.positions)&&
-   detailed.positions.length>0&&!state.investmentOperations.some(o=>o.accountId===a.id);
+   (detailed.positions.length>0||detailed.operations?.length>0)&&!state.investmentOperations.some(o=>o.accountId===a.id);
   const explicitTotal=Number.isSafeInteger(evidence?.totalCents)&&evidence.totalCents>=0?
    evidence.totalCents:null;
   const sumTotal=Number.isSafeInteger(evidence?.securitiesCents)&&evidence.securitiesCents>=0&&
@@ -6068,13 +6077,16 @@ function renderWealth(){
   const pendingDetails=(hasDetailedPositions||hasInsurance)&&!p.netReady;
   const shownValue=p.reviewRequired?'Mouvement à vérifier':
    isSavings&&!p.configured?'À configurer':needsSetup?'À initialiser':
+   statement?nativeMoney(statement.valueCents/100,a.currency):
    captured?nativeMoney(referenceCents/100,a.currency):
    hasInsurance&&p.netReady?nativeMoney(p.value,a.currency):
    hasInsurance&&pendingDetails&&Number.isSafeInteger(detailed.insurance.totalCents)?
      nativeMoney(detailed.insurance.totalCents/100,a.currency):
    detailedVerified!==null?nativeMoney(detailedVerified,a.currency):
    pendingDetails?'À rapprocher':nativeMoney(p.value,a.currency);
-  const shownDetail=needsSetup?(a.type==='Assurance-vie'?
+  const shownDetail=statement?'Relevé du '+esc(statement.date)+(p.netReady?' · ≈ '+money(p.cad)+' CAD':' · à vérifier'):
+   needsSetup&&['Épargne salariale','Dépôt de garantie','Placement sur relevé'].includes(a.type)?'Renseigner les montants du relevé ›':
+   needsSetup?(a.type==='Assurance-vie'?
       'Renseigner fonds en euros et unités de compte ›':'Renseigner les positions et les espèces ›'):
    hasInsurance?(p.netReady?
      'Fonds euros + unités de compte · au '+esc(detailed.insurance.date)+' · contre-valeur CAD vérifiée':
@@ -6082,12 +6094,12 @@ function renderWealth(){
      ' · '+esc(p.fxStatus||'conversion à vérifier')):
    captured?(explicitTotal===null?'Titres + espèces de la capture':'Valeur lue sur la capture')+
     ' · '+(referenceCad?'≈ '+referenceCad+' CAD · taux du '+esc(p.fxDate||'non daté')+' · ':'')+'non rapprochée':
-   detailedVerified!==null?'Suivi rapproché · intégration au patrimoine net à confirmer':
+   detailedVerified!==null?'Suivi rapproché · ≈ '+money(p.cad)+' CAD':
    pendingDetails?'Positions suivies · '+esc(p.fxStatus||'valeur non rapprochée'):
    p.hasFx?(isSavings?'Solde estimé · ':'')+'Équiv. '+money(p.cad)+' CAD'+
     (p.fxDate?' · taux du '+esc(p.fxDate):''):'Conversion CAD indisponible';
   return '<div class="trace-wealth-account-shell"><button class="asset-card" type="button" data-inv-account="'+esc(a.id)+'" aria-label="'+
-   esc('Consulter '+(a.name||a.type||'Investissement'))+'"><span class="a-icon" aria-hidden="true">◇</span><span>'+esc(a.name||a.type||'Investissement')+'</span><b>'+
+   esc('Consulter '+(a.name||a.type||'Investissement'))+'"><span class="a-icon" aria-hidden="true">◇</span><span>'+(wealthScope==='couple'?(a.owner===me?'Moi · ':'Partenaire · '):'')+esc(a.name||a.type||'Investissement')+'</span><b>'+
    shownValue+'</b><small>'+shownDetail+'</small></button>'+
     (a.owner===me?'<button class="trace-wealth-account-manage" type="button" data-manage-investment="'+esc(a.id)+
       '" aria-label="Gérer le compte '+esc(a.name||a.type||'Placement')+'" title="Gérer le compte">⋯</button>':'')+
@@ -6124,7 +6136,7 @@ function renderWealth(){
   const count=portfolios+' portefeuille'+(portfolios===1?'':'s')+' · '+
    positions+' position'+(positions===1?'':'s')+
    (positions?' · '+verified+'/'+portfolios+' portefeuille'+(portfolios===1?'':'s')+' rapproché'+(portfolios===1?'':'s'):'');
-  const stateLabel=trackingReady?'Rapproché':positions?'À vérifier':'À initialiser';
+  const stateLabel=trackingReady?'Rapproché':overview?.initialized?'À vérifier':'À initialiser';
   // Deliberately a quiet metadata row, not a second large financial card.
   // Financial valuations remain read-only and are shown only when fully verified.
   investmentSummaryNode.innerHTML=
@@ -6168,6 +6180,17 @@ window.Trace201Host=Object.freeze({
    accounts,operations:state.investmentOperations.filter(o=>ids.has(o.accountId))};
  },
  openSheet,
+ balanceAt(id,day){
+  const c=this.context(),a=c.accounts.find(x=>x.id===id);
+  if(!a||!window.TraceWealth201Engine.dateValid(day)||a.investments201)return null;
+  const savings=a.savingsTracking==='linked';
+  if(savings?(!isReadySavingsAccount(a)||day<a.openingDate):
+    !c.operations.some(o=>o.accountId===id&&o.date<=day&&(!o.status||o.status==='confirmed')))return null;
+  const p=portfolioLedger(a,null,null,day);
+  if(p.reviewRequired||!Number.isFinite(p.value))return null;
+  const opening=savings?a.openingNetCents:0;
+  return {value:Math.round(p.value*100),net:Number.isSafeInteger(opening)?opening+Math.round(p.contributions*100):null};
+ },
  async save(id,portfolio){
   if(!session?.user?.id||!household?.id)
    throw Error('Session TRACE absente : aucune écriture autorisée.');
@@ -7593,7 +7616,7 @@ function traceInvestmentDeleteEligibility(account){
   state.investmentOperations.some(o=>o.accountId===account.id)||
   state.smartImports.some(o=>o.accountId===account.id||o.investmentAccountId===account.id)||
   state.reconciliations.some(o=>o.accountId===account.id);
- if(referenced)return{allowed:false,reason:'Des opérations, imports ou rapprochements sont liés à ce compte. Leurs données sont protégées : retire ou réaffecte ces mouvements avant de supprimer le compte.'};
+ if(referenced||Number(account.openingNetCents)>0)return{allowed:false,reason:'Des opérations, imports ou rapprochements sont liés à ce compte. Leurs données sont protégées : retire ou réaffecte ces mouvements avant de supprimer le compte.'};
  const p=account.investments201;
  const hasPortfolioEvidence=Boolean(p&&(p.status==='verified'||p.brokerVerification||
   p.brokerCapture||p.insurance||p.openingCashConfirmed||
@@ -7705,8 +7728,11 @@ function trace202BindWealthActions(){
   if(button.matches('#trace201Entry,#trace202Explore')){
    trace202OpenTracking();return;
   }
+  if(button.matches('#wealthBalance')){
+   window.TraceWealth201.openBalance();return;
+  }
   if(button.matches('#wealthAddCard')){
-   openInvestmentAccountAdd();return;
+   openInvestmentAccountAdd(true);return;
   }
   if(button.matches('#wealthLiquidityCard,[data-foreign-bank]')){
    openAccountSettings();return;
