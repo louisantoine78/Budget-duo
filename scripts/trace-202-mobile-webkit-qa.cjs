@@ -268,6 +268,12 @@ async function journalQA(page,label){
  await act('reconcile');await fill({date:'2024-11-02',value:'548.50',source:'Test'});
  await page.check('[name="approved"]');await save();
  assert.equal(await page.evaluate(()=>journalFixture[0].investments201.status),'verified');
+ await act('tab','operations');await act('past');await act('past-add');
+ await fill({date:'2023-01-02',type:'deposit',amount:'5'});await save();
+ assert.equal(await page.locator('[data-w201="past-check"]').count(),0);
+ await act('past-add');await fill({date:'2023-01-03',type:'withdrawal',amount:'5'});await save();
+ await act('past-check');await page.check('[name="approved"]');await save();
+ assert.equal(await page.evaluate(()=>journalFixture[0].investments201.openingDate),'2023-01-02');
  await page.evaluate(()=>TraceWealth201.open('a1'));await act('statement');
  await fill({net:'135',value:'125',source:'Test'});await page.check('[name="approved"]');await save();
  assert.equal(await page.evaluate(()=>TraceWealth201.netWorthBridge(journalFixture[1]).nativeCents),12500);
@@ -289,6 +295,8 @@ async function boardQA(page,label){
   document.querySelector('.page').classList.add('active');
   document.querySelectorAll('.trace203-wealth-nav,.trace-wealth-section,.trace-wealth-net-section,.trace203-wealth-analysis-head,#wealthChart').forEach(x=>x.style.display='none');
   document.querySelector('#wealthReviewAction').hidden=true;
+  document.querySelectorAll('#wealthScope button').forEach(el=>el.classList.toggle('active',el.dataset.scope==='couple'));
+  document.querySelector('#wealthNetState').textContent='À jour';
   const ports=['PEA','PEA','REER','Assurance-vie','Prêt immobilier','Résidence principale'].map((type,i)=>({
    a:{name:'Compte '+i,id:String(i),type,productKind:i===4?'debt':i===5?'property':null,owner:i%2?'partner':'la',currency:'CAD'},
    p:{netReady:true,cad:[8000,4000,9500,12000,-63000,84000][i]}}));
@@ -296,7 +304,7 @@ async function boardQA(page,label){
     {date:'2023-07-01',cad:3300000,la:2000000,partner:1300000,rate:1.46},
     {date:'2023-10-01',cad:3100000,la:1700000,partner:1400000,rate:1.45}]};
   const app=window.TraceWealth201;
-  const board={banks:[{a:{id:'b',owner:'la'},ready:true,cad:2500}],ports,viewer:'la',scopeId:'couple',day:'2024-01-05',
+  const board={banks:[{a:{id:'b',owner:'la'},ready:true,cad:3000}],ports,viewer:'la',scopeId:'couple',day:'2024-01-05',
    fx:{currency:'EUR',cadPerUnit:1.5,date:'2024-01-04',source:'Test'},total:5750000,board:settings,
    save:async fn=>{board.board=fn(board.board);app.paint(board);}};
   app.connect({context:()=>({active:true,viewer:'la',accounts:ports.map(x=>x.a),operations:[]}),
@@ -312,7 +320,7 @@ async function boardQA(page,label){
  assert.equal(await page.locator('#patHistory polyline').count(),2);
  await page.locator('#patCompare').tap();
  await page.waitForTimeout(350);
- if(label==='iPhone-13-390'){
+ if(label==='iPhone-SE-375'){
   const shot=await page.screenshot({type:'jpeg',quality:80,scale:'css'});
   for(const part of shot.toString('base64').match(/.{1,6000}/g))console.log('BOARD_VIEW '+part);
  }

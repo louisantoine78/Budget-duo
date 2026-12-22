@@ -13,6 +13,16 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const initials=n=>String(n||'?').trim().split(/\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase();
 const initialBudgetMonth=new URLSearchParams(location.search).get('month');
 let client,session,household,workspaceLoadPromise=null,me='la',partner='partner',homeScope='mine',budgetScope='mine',budgetMonth=/^\d{4}-\d{2}$/.test(initialBudgetMonth||'')?initialBudgetMonth:CM,wealthScope='mine',analysisScope='mine',tab='transactions',activityMonth=CM;
+// Keep the board's dated observations and targets separate from account journals.
+async function saveWealthBoard(scopeId,update){
+ if(!session?.user?.id||!household?.id||scopeId!==scope(wealthScope))throw Error('Vue modifiée. Rouvre le patrimoine.');
+ const h=state.household,old=h.wealthBoard||{};
+ const next=update(old[scopeId]||{});
+ h.wealthBoard={...old,[scopeId]:next};
+ try{await saveHouseholdSettings();}
+ catch(err){h.wealthBoard=old;throw err;}
+ renderWealth();
+}
 let internationalQuotes={},internationalQuoteAttempt=new Set(),internationalFxBusy=false;
 // 5.37 candidate: revisions are server-owned; never fall back to unchecked writes.
 const traceDocRevisions=new Map(),traceWriteQueues=new Map();
@@ -6019,16 +6029,6 @@ function openInvestmentOperation(account,original=null){
    catch(e){$('#confirmInvDelete').disabled=false;traceNotice(e);}
   };
  };
-}
-// Keep the board's dated observations and targets separate from account journals.
-async function saveWealthBoard(scopeId,update){
- if(!session?.user?.id||!household?.id||scopeId!==scope(wealthScope))throw Error('Vue modifiée. Rouvre le patrimoine.');
- const h=state.household,old=h.wealthBoard||{};
- const next=update(old[scopeId]||{});
- h.wealthBoard={...old,[scopeId]:next};
- try{await saveHouseholdSettings();}
- catch(err){h.wealthBoard=old;throw err;}
- renderWealth();
 }
 function openPortfolioAnalysis(){
  const owners=wealthScope==='couple'?['la','partner']:[me];

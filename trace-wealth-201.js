@@ -1162,7 +1162,8 @@
   const entries=d.ports.filter(({a})=>!nonFinancial(a)&&a.currency===goal.code&&a.investments201&&!isStatement(a)&&a.type!=='Assurance-vie'&&!isLegacy(a));
   let n=0;
   for(const {a} of entries){
-   const r=E.report(load(a),d.day);
+   let r;
+   try{r=E.report(load(a),d.day);}catch{return null;}
    n+=goal.kind==='dividends'?r.annualDividends:r.annualDeposits;
   }
   return n;
