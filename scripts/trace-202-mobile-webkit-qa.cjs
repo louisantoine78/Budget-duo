@@ -277,6 +277,56 @@ async function journalQA(page,label){
  await page.evaluate(()=>TraceWealth201.open('a2'));
  assert.equal(await page.locator('[data-w201="new-position"]').count(),0);
 }
+async function boardQA(page,label){
+ const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
+ const markup=html.slice(html.indexOf('<section class="page" data-page="wealth"'),html.indexOf('</main>'));
+ await page.goto(new URL('/experiments/trace-201-analytics-demo.html',page.url()).href,{waitUntil:'load'});
+ await page.addStyleTag({path:path.join(root,'v5-5.31.17.css')});
+ await page.addStyleTag({path:path.join(root,'trace-premium-system-5.37.0.css')});
+ await page.addStyleTag({path:path.join(root,'trace-wealth-201.css')});
+ await page.evaluate(markup=>{
+  document.body.innerHTML='<main id="lab-stage" style="padding:15px">'+markup+'</main><div id="controls"></div>';
+  document.querySelector('.page').classList.add('active');
+  document.querySelectorAll('.trace203-wealth-nav,.trace-wealth-section,.trace-wealth-net-section,.trace203-wealth-analysis-head,#wealthChart').forEach(x=>x.style.display='none');
+  document.querySelector('#wealthReviewAction').hidden=true;
+  const ports=['PEA','PEA','REER','Assurance-vie','Prêt immobilier','Résidence principale'].map((type,i)=>({
+   a:{name:'Compte '+i,id:String(i),type,productKind:i===4?'debt':i===5?'property':null,owner:i%2?'partner':'la',currency:'CAD'},
+   p:{netReady:true,cad:[8000,4000,9500,12000,-63000,84000][i]}}));
+  const settings={points:[{date:'2023-02-01',cad:2700000,la:1800000,partner:900000,rate:1.48},
+    {date:'2023-07-01',cad:3300000,la:2000000,partner:1300000,rate:1.46},
+    {date:'2023-10-01',cad:3100000,la:1700000,partner:1400000,rate:1.45}]};
+  const app=window.TraceWealth201;
+  const board={banks:[{a:{id:'b',owner:'la'},ready:true,cad:2500}],ports,viewer:'la',scopeId:'couple',day:'2024-01-05',
+   fx:{currency:'EUR',cadPerUnit:1.5,date:'2024-01-04',source:'Test'},total:5750000,board:settings,
+   save:async fn=>{board.board=fn(board.board);app.paint(board);}};
+  app.connect({context:()=>({active:true,viewer:'la',accounts:ports.map(x=>x.a),operations:[]}),
+   openSheet(t,h){document.querySelector('#controls').innerHTML=h;},save(){throw Error('Unexpected write');}});
+  app.paint(board);
+ },markup);
+ await assertLayout(page,label,'dashboard');
+ assert.equal(await page.locator('.pat-grid button').count(),6);
+ assert.equal((await page.locator('#wealthTotal').innerText()).replace(/\s/g,''),'57500$');
+ await page.locator('[data-unit="EUR"]').tap();
+ assert.equal((await page.locator('#wealthTotal').innerText()).replace(/\s/g,''),'38333€');
+ await page.locator('#patCompare').tap();
+ assert.equal(await page.locator('#patHistory polyline').count(),2);
+ await page.locator('#patCompare').tap();
+ await page.waitForTimeout(350);
+ if(label==='iPhone-13-390'){
+  const shot=await page.screenshot({type:'jpeg',quality:80,scale:'css'});
+  for(const part of shot.toString('base64').match(/.{1,6000}/g))console.log('BOARD_VIEW '+part);
+ }
+ await page.locator('[data-action="project"]').tap();
+ await page.fill('[name="monthly"]','100');
+ assert.match(await page.locator('#patResult').innerText(),/20 ans/);
+ await page.locator('[data-action="goals"]').tap();
+ await page.fill('[name="net"]','100000');
+ await page.locator('#patGoals button').tap();
+ await page.locator('.pat-goal progress').waitFor();
+ await page.locator('[data-action="history"]').tap();
+ await page.locator('#patSavePoint').tap();
+ await assertLayout(page,label,'dashboard-targets');
+}
 async function run(){
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  const browser=await webkit.launch({headless:true});
@@ -465,6 +515,7 @@ async function run(){
     await page.goto(origin+'/experiments/trace-201-analytics-demo.html',{waitUntil:'load'});
     await page.locator('#w201-root').waitFor();
     await journalQA(page,label);
+    await boardQA(page,label);
     assert.deepEqual(external.filter(url=>!url.startsWith('blob:')),[],label+' attempted external network request');
     assert.deepEqual(errors.filter(error=>!error.startsWith('request failed blob:')),[],label+' page error');
     console.log('QA_MOBILE_PASS '+label);

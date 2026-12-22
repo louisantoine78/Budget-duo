@@ -417,6 +417,57 @@
    annualPct:annualGain!==null&&initial+annualDeposits>0?100*annualGain/(initial+annualDeposits):null,
    roi:net>0&&gain!==null?gain/net*100:null};
  }
+ // Reconstruct an earlier journal in isolation. Only replace the opening balances
+ // once replay reproduces the account, including its known book costs.
+ function pastLedger(p){
+  const rows=p.past?.operations||[];
+  return {...p,openingDate:'2000-01-01',openingCashCents:0,openingNetCents:0,
+   openingCashConfirmed:true,positions:[],catalog:[...p.catalog,...(p.past?.extra||[])],
+   operations:rows,quotes:{},quoteHistory:{},snapshots:[],status:'draft'};
+ }
+ function backfill(p){
+  const draft=pastLedger(p);
+  if(!p.openingCashConfirmed||!draft.operations.length)throw Error('Confirme le solde de départ et ajoute les opérations antérieures.');
+  if(draft.operations.some(x=>x.date>=p.openingDate))throw Error('Les opérations doivent précéder la date de reprise.');
+  const v=evaluate(draft),diff=[];
+  if(v.cashCents!==p.openingCashCents)diff.push('Espèces');
+  if(Number.isSafeInteger(p.openingNetCents)&&v.netFlowCents!==p.openingNetCents)diff.push('Versements nets');
+  for(const s of p.positions){
+   const row=v.positions.find(x=>x.id===s.id);
+   if(!row||row.quantityMicro!==s.quantityMicro)diff.push(s.name+' · quantité');
+   else if(s.costBasisCents!==null&&s.costBasisCents!==row.costBasisCents)diff.push(s.name+' · coût');
+  }
+  for(const s of v.positions)if(!p.positions.some(x=>x.id===s.id))diff.push(s.name+' · en trop');
+  if(diff.length)throw Error('Écarts à résoudre · '+diff.join(', '));
+  const next={...p,openingDate:v.operations[0].date,openingCashCents:0,openingNetCents:0,
+   positions:[],catalog:draft.catalog,operations:[...v.operations,...p.operations]};
+  delete next.past;
+  const before=evaluate(p),after=evaluate(next);
+  if(after.cashCents!==before.cashCents||after.valueCents!==before.valueCents)
+   throw Error('Le solde actuel changerait. Vérifie les cours et les opérations.');
+  return next;
+ }
+ function project(start,monthly,annual,years){
+  if(!Number.isSafeInteger(start)||!Number.isSafeInteger(monthly)||monthly<0||
+   !Number.isFinite(annual)||annual<=-100||annual>100||![5,10,20].includes(years))throw Error('Hypothèses invalides');
+  const factor=(1+annual/100)**(1/12);
+  let n=start;
+  for(let i=0;i<12*years;i++)n=n*factor+monthly;
+  if(!Number.isSafeInteger(Math.round(n)))throw Error('Projection hors limites');
+  return Math.round(n);
+ }
+ function closing(rows,s,cur,asOf){
+  const name=String(s.strategy?.listing||'');
+  if(!/^[A-Z0-9_-]{1,20}\.[A-Z0-9]{2,10}$/.test(name)||!Array.isArray(rows))return null;
+  const found=rows.filter(r=>r&&r.Code+'.'+r.Exchange===name&&r.Currency===cur&&(!s.isin||s.isin===r.ISIN));
+  if(found.length!==1)return null;
+  const r=found[0],date=r.previousCloseDate;
+  if(!dateValid(date)||date>asOf||Date.parse(asOf)-Date.parse(date)>7*86400000||
+     date< (s.heldSince||'')||date<=(s.quote?.date||'')||!(Number(r.previousClose)>0))return null;
+  const priceUnits=Math.round(Number(r.previousClose)*PRICE_SCALE);
+  if(!Number.isSafeInteger(priceUnits)||priceUnits<=0)return null;
+  return {date,priceUnits,source:'EODHD · '+name,kind:'clôture'};
+ }
  function demo(){
   const raw=[
    ['dsy','Dassault Systèmes',40,'Action'],
@@ -437,6 +488,6 @@
    snapshots:[{date:'2026-11-04',valueCents:378869,source:'Valeur totale fournie'}]}],
    selectedId:'pea-demo'};
  }
- return Object.freeze({SUPPORTED,cents,quantity,price,tradeCents,dateValid,isinValid,micValid,evaluate,report,appendOperation,previewOperation,setQuote,
+ return Object.freeze({pastLedger,backfill,project,closing,SUPPORTED,cents,quantity,price,tradeCents,dateValid,isinValid,micValid,evaluate,report,appendOperation,previewOperation,setQuote,
   setOpeningPosition,snapshotAt,chartSeries,periodPerformance,allocationBreakdown,cadValue,demo,Q_SCALE,PRICE_SCALE});
 });

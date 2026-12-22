@@ -516,3 +516,74 @@
 .wr-insight{background:#e6f2ea;border-radius:16px;padding:14px 16px;color:#204d39}
 .wr-insight p{margin:7px 0 0;color:#2d5542;overflow-wrap:anywhere}
 .w201 .w201-history>div{flex-wrap:wrap}
+
+/* Patrimoine · summary and touch targets */
+.page[data-page="wealth"] .trace-wealth-net-card{
+ background:radial-gradient(ellipse at 95% 0%,#26675d,transparent 72%),#103e38;
+ box-shadow:0 9px 20px #113e3514;border:none;border-radius:24px;padding:20px;color:#fffdf5}
+.page[data-page="wealth"] .trace204-net-heading .label,
+.page[data-page="wealth"] .trace-wealth-net-card .sub,
+.page[data-page="wealth"] .trace204-net-footer .trace-wealth-note{color:#d5eae1}
+.page[data-page="wealth"] .trace204-net-state{color:#dcf6df;background:#ffffff19}
+.page[data-page="wealth"] .trace204-net-footer{border-color:#ffffff26;margin-top:10px;padding-top:8px}
+.page[data-page="wealth"] #wealthTotal{color:white;margin:0;font-size:clamp(27px,7.7vw,40px);font-weight:750;letter-spacing:-.045em}
+.pat-between,.pat-top{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.pat-top{margin:12px 0 5px}
+#patUnit,.pat-choices{display:flex;align-items:center;gap:2px;background:#ffffff19;border-radius:13px;padding:3px}
+#patUnit button,.pat-choices button,#patCompare{font:inherit;color:#e0f5ef;min-height:34px;font-size:12px;font-weight:690;
+ background:none;border:0;border-radius:10px;padding:6px 10px;cursor:pointer}
+#patUnit button[aria-pressed="true"],.pat-choices button[aria-pressed="true"]{background:#e6f5e6;color:#134a3f}
+#patHistory{font-size:12px;color:#d2ece2;font-variant-numeric:tabular-nums}
+#patHistory .pat-between span:first-child,.pat-key{color:#289474}
+#patHistory .pat-between span:first-child{color:#91e6bd}
+#patHistory .pat-between span+span,.pat-key span{color:#dfa757}
+.pat-key{font-size:12px;font-weight:700;word-spacing:2px}
+#patCompare{text-decoration:underline;text-underline-offset:3px;padding-left:0}
+.pat-invite{margin:12px 0 4px;color:#c4e3d6;font-size:12px}
+.pat-curve{width:100%;display:block;max-height:175px;margin-top:6px}
+.pat-choices{margin-top:10px;background:none}
+.pat-choices button{flex:1;white-space:nowrap;padding:6px}
+#patOverview{margin:14px 0 20px;color:#163f37;font-variant-numeric:tabular-nums}
+#patOverview button{cursor:pointer;touch-action:manipulation;font-family:inherit}
+#patOverview button:active{transform:scale(.98)}
+#patOverview button:focus-visible,#patUnit button:focus-visible{outline:3px solid #7ab695;outline-offset:2px}
+.pat-title h2{margin:0;font-size:19px;letter-spacing:-.04em}
+.pat-title button,.pat-tools button{background:#e6f0e8;color:#165b47;border-radius:12px;min-height:42px;padding:8px 12px;font-size:12px;font-weight:720;border:0}
+.pat-bar{display:flex;gap:3px;height:7px;overflow:hidden;border-radius:8px;margin:11px 0 16px}
+.pat-bar i{border-radius:2px}
+.pat-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:10px 0}
+.pat-grid button{display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch;gap:4px;min-width:0;
+ background:#fffefa;border:1px solid #e1e8df;border-radius:19px;padding:13px;color:#133d34;
+ text-align:left;overflow-wrap:anywhere;box-shadow:0 3px 9px #25453606}
+.pat-grid button>span:nth-child(2){font-size:13px;font-weight:620;line-height:1.28;color:#426157;margin:5px 0 1px}
+.pat-grid button>strong{font-size:clamp(17px,5.2vw,25px);font-weight:770;letter-spacing:-.04em;line-height:1.18;margin-top:auto}
+.pat-grid i{display:grid;place-items:center;width:32px;height:32px;background:#edf4ef;
+ background:color-mix(in srgb,var(--accent) 11%,white);color:var(--accent);border-radius:11px}
+.pat-grid button small,#patOverview>small,.pat-goal small{font-size:11px;color:#56746a;font-weight:540;line-height:1.4}
+.pat-grid .pat-between small{color:var(--accent);font-weight:740;font-size:12px}
+.pat-tools{display:flex;gap:7px;margin:12px 0}
+.pat-tools button{flex:1;padding:7px 5px}
+.pat-tools:last-child button{background:transparent;border:1px solid #cedfd4}
+.pat-dialog .w201-account{margin-bottom:10px;overflow-wrap:anywhere;color:#1b5342}
+.pat-dialog .w201-field{min-width:0}
+.pat-fields{display:flex;align-items:flex-end;gap:8px}
+.pat-fields label{flex:1}
+.pat-fields select{margin-bottom:12px;min-height:44px;font-size:16px;border:1px solid #d4e2d5;background:white;border-radius:10px;padding:6px;color:#1a4b40}
+.pat-goal{font-size:13px;border-radius:15px;background:#fffefa;border:1px solid #e3e9e0;margin:8px 0;padding:13px}
+.pat-goal progress,.pat-dialog progress{width:100%;height:10px;accent-color:#2d826a;margin:7px 0;display:block;border:none}
+.pat-goal progress::-webkit-progress-bar,.pat-dialog progress::-webkit-progress-bar{border-radius:9px;background:#e5eee5}
+.pat-goal progress::-webkit-progress-value,.pat-dialog progress::-webkit-progress-value{border-radius:9px;background:#27795f}
+.pat-months{display:grid;grid-template-columns:repeat(12,1fr);gap:5px;height:90px}
+.pat-months span{display:flex;justify-content:flex-end;gap:4px;flex-direction:column;text-align:center;font-size:11px;color:#487866}
+.pat-months i{border-radius:4px;background:#26816a}
+.pat-signed{position:relative;height:7px;border-radius:6px;background:linear-gradient(90deg,#f2f2eb 49.8%,#a6bdb1 50%,#f2f2eb 50.2%);margin-bottom:6px}
+.pat-signed i{height:100%;background:#338568;position:absolute;border-radius:4px}
+.page[data-page="wealth"] .trace-wealth-grid .asset-card{min-height:65px}
+.page[data-page="wealth"] .trace-wealth-grid .asset-card>small{font-size:11px;color:#50695f}
+@media(min-width:760px){.pat-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:1040px){.pat-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:369px){.pat-grid button{padding:10px}.pat-title h2{font-size:17px}#patUnit button{padding:6px}.pat-grid{gap:7px}}
+@media(prefers-reduced-motion:no-preference){
+ .pat-grid button,.pat-curve{animation:patAppear .28s ease both}
+ @keyframes patAppear{from{opacity:.45;transform:translateY(3px)}to{opacity:1;transform:none}}
+}
