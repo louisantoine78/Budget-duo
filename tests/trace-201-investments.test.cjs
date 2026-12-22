@@ -763,11 +763,12 @@ test('Annual journal separates contributions, cost, partial sales, cash income a
 test('Closed securities survive, annual gain removes previous latent gain, new cycle resets cost',()=>{
  const p=fictionalJournal(),r=E.report(p,'2024-12-31');
  assert.equal(r.end.positions.length,0);assert.equal(r.end.lines[0].heldMicro,0);
- assert.equal(r.annualRealized,-3150);assert.equal(r.annualGain,-4425);
+ assert.equal(r.changeInLatent,-1350);assert.equal(r.annualRealized,-3150);assert.equal(r.annualGain,-4425);
  assert.equal(r.annualDividends,75);assert.equal(r.end.lines[0].dividendsCents,300);
  assert.equal(r.months[3].payments[0].name,'Non attribué');
  assert.equal(r.gain,-2000);assert.equal(r.gain,r.end.profitCents);
  const next=E.appendOperation(p,{id:'reopen',date:'2025-02-03',type:'buy',securityId:'s',quantityMicro:E.quantity(2),unitPriceUnits:E.price(25)});
+ assert.equal(E.evaluate(next).valueCents,null,'do not apply a quote from a previous cycle');
  assert.equal(E.evaluate(next).lines[0].averageCostUnits,E.price(25));
  assert.equal(E.evaluate(next).lines[0].realizedCents,-2250);
 });
@@ -795,4 +796,24 @@ test('Statement-only accounts use only the latest confirmed observation in range
  assert.equal(W.netWorthBridge(a,true,'2024-12-31').ready,false);
  a.investments201.snapshots[0].confirmed=false;
  assert.equal(W.netWorthBridge(a,false,'2024-12-31').ready,false);
+});
+test('Couple balance consolidates each envelope once and never adds currencies',()=>{
+ const fixture=(owner,currency,value)=>{const a={id:owner+currency,owner,currency,name:'Account '+owner+currency,type:'Placement sur relevé'};
+  a.investments201={...W.blank(a),openingDate:'2022-01-01',snapshots:[
+   {date:'2022-01-01',valueCents:value,netCents:10000,confirmed:true,source:'Test'}]};
+  return a;};
+ const accounts=[fixture('la','EUR',11500),fixture('partner','EUR',8000),fixture('la','CAD',14000)];
+ const saved=global.document;
+ let sheet='',scope='couple';
+ global.document={querySelector(){return {querySelectorAll(){return [];},querySelector(){return null;}};}};
+ try{
+  W.connect({context:()=>({active:true,viewer:'la',scope,accounts:scope==='couple'?accounts:accounts.filter(a=>a.owner==='la'),operations:[]}),
+   openSheet(_title,html){sheet=html;},async save(){throw Error('No write during reporting');}});
+  W.openBalance();
+  assert.match(sheet,/195,00/);assert.match(sheet,/140,00/);assert.doesNotMatch(sheet,/335,00/);
+  assert.match(sheet,/Account partnerEUR/);assert.match(sheet,/-2,50/);
+  scope='mine';W.openBalance();
+  assert.doesNotMatch(sheet,/Account partnerEUR|195,00/);
+  assert.match(sheet,/115,00/);
+ }finally{global.document=saved;}
 });

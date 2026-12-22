@@ -343,6 +343,22 @@
      (m.expected.length?'<small>Prévu · '+e(m.expected.join(', '))+'</small>':'')+'</div>';
    }).join('')+'</div>';
  }
+ function highlights(r,cur){
+  const notes=[],v=r.end,net=r.annualDeposits-r.annualWithdrawals;
+  if(r.annualGain!==null&&(net||r.annualGain)){
+   notes.push('Sur l’année, la valeur a varié de '+signedMoney(net+r.annualGain,cur)+
+    '. Les apports nets représentent '+signedMoney(net,cur)+' et le résultat des placements '+signedMoney(r.annualGain,cur)+'.');
+  }
+  const largest=v.positions.filter(x=>x.weight>0).sort((a,b)=>b.weight-a.weight)[0];
+  if(largest)notes.push((largest.name||largest.symbol)+' représente '+pct(largest.weight*100)+' des titres détenus, hors espèces.');
+  const paid=r.months.filter(m=>m.dividends>0);
+  if(paid.length){
+   const peak=paid.sort((a,b)=>b.dividends-a.dividends)[0];
+   notes.push('Dividendes reçus sur '+paid.length+' mois. Le montant mensuel le plus élevé atteint '+fmt(peak.dividends,cur)+
+    ' ('+monthLabels[r.months.indexOf(peak)].toLowerCase()+').');
+  }
+  return notes.length?'<div class="wr-insight"><b>À retenir</b>'+notes.map(n=>'<p>'+e(n)+'</p>').join('')+'</div>':'';
+ }
  function accountReport(p){
   if(year<Number(p.openingDate.slice(0,4)))year=thisYear();
   const r=E.report(p,cutOff()),v=r.end,money=c=>fmt(c,p.currency);
@@ -364,9 +380,10 @@
    (r.net===null?'<p>Complète les espèces et les versements de départ pour comparer.</p>':'')+
    (v.missingQuote.length?'<p>Cours manquants pour '+v.missingQuote.length+' ligne(s).</p>':'')+
    (dates.length?'<p>Derniers cours saisis, du '+e(dates[0])+' au '+e(dates.at(-1))+'.</p>':'')+
-   '</div><div class="wr-block"><h3>Sur l’année '+year+'</h3>'+
+   '</div>'+highlights(r,p.currency)+'<div class="wr-block"><h3>Sur l’année '+year+'</h3>'+
    pair('Versements',money(r.annualDeposits))+pair('Retraits',money(r.annualWithdrawals))+
    pair('Dividendes',money(r.annualDividends))+pair('Ventes · gain ou perte',money(r.annualRealized))+
+   pair('Variation du latent',money(r.changeInLatent))+
    pair('Frais hors ordres',money(r.annualFees))+pair('Gain hors apports',money(r.annualGain))+
    pair('Rendement simple',pct(r.annualPct))+
    '<p>Variation de valeur moins les apports nets, divisée par la valeur de départ et les versements bruts. Les dividendes restent dans les espèces. Ils sont déjà inclus.</p>'+
@@ -397,7 +414,8 @@
    if(p.openingDate>day)return {...out,note:'Avant la reprise'};
    const r=E.report(p,day);
    return {...out,net:r.net,value:r.value,report:r,note:r.value===null?'Cours ou espèces à compléter':
-    p.status==='verified'?'Derniers cours connus':'Indicatif · à rapprocher'};
+    ((p.status==='verified'?'Derniers cours connus':'Indicatif · à rapprocher')+
+     (r.end.positions.length?' · cours le plus ancien du '+r.end.positions.map(x=>x.quote.date).sort()[0]:''))};
   }catch{return {...out,note:'Données à vérifier'};}
  }
  function renderBalance(){
@@ -419,7 +437,8 @@
    const totals=g=>{
     const net=sum(g,'net'),value=sum(g,'value');
     return pair('Versements nets',money(net))+pair('Valeur',money(value))+
-     (net!==null&&value!==null?pair('Écart',money(value-net)):'<p>Totaux incomplets · données manquantes.</p>');
+     (net!==null&&value!==null?pair('Écart',money(value-net))+
+      pair('ROI sur versements nets',pct(net>0?(value-net)/net*100:null)):'<p>Totaux incomplets · données manquantes.</p>');
    };
    html+='<div class="wr-block"><h3>'+e(cur)+' · '+(c.scope==='couple'?'Couple':'Mes comptes')+'</h3>'+totals(group);
    for(const owner of [c.viewer,c.viewer==='la'?'partner':'la']){
@@ -431,7 +450,7 @@
      html+='<details class="wr-line"><summary>'+e(a.name)+'<strong>'+money(row.value)+'</strong></summary>'+
       '<p>'+e(a.type)+' · '+e(row.note)+'</p>'+pair('Versements nets',money(row.net))+
       (row.net!==null&&row.value!==null?pair('Écart',money(row.value-row.net)):'')+
-      (row.report?pair('Dividendes en '+year,money(row.report.annualDividends))+pair('Gain sur l’année',money(row.report.annualGain)):'')+
+      (row.report?pair('Résultat latent',money(row.report.end.unrealizedCents))+pair('Dividendes en '+year,money(row.report.annualDividends))+pair('Gain sur l’année',money(row.report.annualGain)):'')+
       (accounts().some(x=>x.id===a.id)&&!isLegacy(a)?btn('Ouvrir le compte','account',a.id,'link'):'')+'</details>';
     }
     const reports=ownRows.filter(x=>x.report).map(x=>x.report);
@@ -522,6 +541,14 @@
  }
  const percentText=n=>Number.isFinite(n)?n.toFixed(1).replace('.',',')+'\u00a0%':'—';
  const signedMoney=(c,cur)=>c>0?'+'+fmt(c,cur):fmt(c,cur);
+ function operationLabel(o,cur){
+  const trade=o.type==='buy'||o.type==='sell';
+  const units=trade||o.type==='dividend'&&o.quantityMicro;
+  const gross=trade?E.tradeCents(o.quantityMicro,o.unitPriceUnits):o.amountCents;
+  const sign=['buy','withdrawal','fee'].includes(o.type)?-1:1;
+  return (units?qstr(o.quantityMicro)+' × '+pxstr(o.unitPriceUnits)+'<br>':'')+
+   fmt(sign*gross-(o.feeCents||0),cur);
+ }
  function renderAccount(){
   if(isStatement(pick()))return statementView();
   if(pick().type==='Assurance-vie')return renderInsuranceAccount();
@@ -546,14 +573,15 @@
   const edit=owned&&!legacy&&!saving;
   if(!legacy&&edit&&!p.openingCashConfirmed)html+='<div class="wr-block"><h3>Par où commencer ?</h3><p>Choisis la date de départ et les espèces disponibles. Pour saisir tout ton historique, commence à zéro avant le premier versement. Si tu reprends un relevé, ajoute uniquement les positions déjà détenues à cette date.</p>'+btn('Définir le point de départ','cash','','primary')+'</div>';
   if(screen==='operations'){
-   html+=edit?'<div class="w201-actionbar">'+btn('+ Opération','new-operation','','primary')+'</div>':'';
+   html+=edit&&p.openingCashConfirmed?'<div class="w201-actionbar">'+btn('+ Opération','new-operation','','primary')+'</div>':'';
    html+=p.operations.length?'<div class="w201-list">'+v.operations.slice().reverse().map(o=>
     '<div class="w201-listrow"><span><b>'+e(labelType[o.type]||o.type)+'</b>'+
-    '<small>'+e(o.date)+(o.securityId?' · '+e(p.catalog.find(s=>s.id===o.securityId)?.name||o.securityId):'')+'</small></span>'+
-    '<strong>'+(['buy','sell'].includes(o.type)?qstr(o.quantityMicro)+' × '+pxstr(o.unitPriceUnits)+'<br>'+fmt(o.type==='buy'?-E.tradeCents(o.quantityMicro,o.unitPriceUnits)-o.feeCents:E.tradeCents(o.quantityMicro,o.unitPriceUnits)-o.feeCents,p.currency):fmt(['fee','withdrawal'].includes(o.type)?-o.amountCents:o.amountCents,p.currency))+'</strong>'+
+    '<small>'+e(o.date)+(o.securityId?' · '+e(p.catalog.find(s=>s.id===o.securityId)?.name||o.securityId):'')+
+     (o.feeCents?' · frais '+fmt(o.feeCents,p.currency):'')+'</small></span>'+
+    '<strong>'+operationLabel(o,p.currency)+'</strong>'+
     (edit?btn('Corriger','edit-operation',o.id,'link'):'')+'</div>').join('')+'</div>':
     '<div class="w201-empty">Aucun mouvement. Tu peux enregistrer les futurs achats, ventes, dividendes et versements.</div>';
-   if(!legacy&&edit)html+=btn('Renseigner les espèces de départ','cash','','soft');
+   if(!legacy&&edit&&p.openingCashConfirmed)html+=btn('Corriger le point de départ','cash','','soft');
   }else if(screen==='analysis'){
    if(!legacy){
     if(edit)html+='<div class="w201-actionbar">'+btn('Rapprocher au relevé courtier','reconcile','','primary')+'</div>';
@@ -605,7 +633,7 @@
    if(edit)html+='<div class="w201-actionbar">'+btn('Enregistrer une valorisation','snapshot','','soft')+'</div>';
   }else{
    html+=edit?'<div class="w201-actionbar">'+(p.openingCashConfirmed?btn('+ Opération','new-operation','','primary'):'')+btn('+ Position initiale','new-position','','soft')+
-    btn('Espèces initiales','cash','','soft')+'</div>':'';
+    (p.openingCashConfirmed?btn('Espèces initiales','cash','','soft'):'')+'</div>':'';
    if(legacy){
     html+='<div class="w201-empty">Ce compte comporte des opérations dans l’ancien journal. Le suivi détaillé préserve cet historique, sans le dupliquer.</div>';
    }else{
@@ -899,8 +927,12 @@
     const item={id:mkid(),...fields,strategy:{}};
     next={...p,positions:[...p.positions,item],catalog:[...p.catalog,item]};
    }else{
-    if(p.operations.some(o=>o.securityId===selected))throw Error('Corrige d’abord les opérations de ce titre.');
-    if(p.positions.some(s=>s.id!==selected&&s.symbol===symbol))throw Error('Symbole déjà utilisé.');
+    const start=p.positions.find(s=>s.id===selected);
+    if(p.operations.some(o=>o.securityId===selected&&['buy','sell'].includes(o.type))&&
+      (quantity!==start.quantityMicro||symbol!==start.symbol||
+       (start.costBasisCents!==null&&cost!==start.costBasisCents)))
+     throw Error('Corrige les opérations avant de changer les quantités, le symbole ou le prix initial déjà connu.');
+    if(p.catalog.some(s=>s.id!==selected&&s.symbol===symbol))throw Error('Symbole déjà utilisé.');
     next={...p,positions:p.positions.map(s=>s.id===selected?{...s,...fields}:s),
      catalog:p.catalog.map(s=>s.id===selected?{...s,...fields}:s)};
    }

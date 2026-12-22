@@ -125,6 +125,8 @@
       pos={...catalog,quantityMicro:0,costBasisCents:0};
       map.set(pos.id,pos);
      }
+     // A quote from a closed cycle must not price a new holding.
+     if(!pos.quantityMicro)pos.heldSince=o.date;
      pos.costBasisCents=pos.costBasisCents===null?null:pos.costBasisCents+total;
      pos.quantityMicro+=q;
     }else{
@@ -147,7 +149,7 @@
   let securities=0,missingQuote=[],missingCost=[];
   const rows=positions.map(s=>{
    const q=p.quotes?.[s.id]||null;
-   const validQuote=q&&Number.isSafeInteger(q.priceUnits)&&q.priceUnits>0&&dateValid(q.date)&&typeof q.source==='string'&&q.source;
+   const validQuote=q&&Number.isSafeInteger(q.priceUnits)&&q.priceUnits>0&&dateValid(q.date)&&(!s.heldSince||q.date>=s.heldSince)&&typeof q.source==='string'&&q.source;
    const marketValueCents=validQuote?tradeCents(s.quantityMicro,q.priceUnits):null;
    if(marketValueCents===null)missingQuote.push(s.id);else securities+=marketValueCents;
    if(s.costBasisCents===null)missingCost.push(s.id);
@@ -393,7 +395,7 @@
    }
   }
   const zeroStart=!p.positions.length&&!p.openingCashCents;
-  const opening=zeroStart?0:p.openingNetCents;
+  const opening=p.openingNetCents??(zeroStart?0:null);
   const net=p.openingCashConfirmed&&Number.isSafeInteger(opening)?opening+end.netFlowCents:null;
   const value=p.openingCashConfirmed?end.valueCents:null;
   const gain=value===null||net===null?null:value-net;
@@ -401,12 +403,14 @@
   // A pre-existing portfolio needs a market baseline before measuring this year's change.
   const initial=prior?prior.valueCents:zeroStart?0:null;
   const annualGain=initial===null||value===null?null:value-initial-annualFlow;
+  const changeInLatent=end.unrealizedCents===null||prior?.unrealizedCents===null||(!prior&&!zeroStart)
+   ?null:end.unrealizedCents-(prior?.unrealizedCents||0);
   const annualDeposits=months.reduce((n,m)=>n+m.deposits,0);
   const annualWithdrawals=months.reduce((n,m)=>n+m.withdrawals,0);
   for(const n of [deposited,withdrawn,net,gain,annualGain,annualDeposits,annualWithdrawals]){
    if(n!==null&&!Number.isSafeInteger(n))throw Error('Cumul hors limites financières.');
   }
-  return{end,months,net,value,gain,annualGain,annualDeposits,annualWithdrawals,
+  return{end,months,net,value,gain,annualGain,annualDeposits,annualWithdrawals,changeInLatent,
    annualDividends:end.dividendsCents-(prior?.dividendsCents||0),
    annualRealized:end.realizedCents-(prior?.realizedCents||0),
    annualFees:end.directFeesCents-(prior?.directFeesCents||0),
