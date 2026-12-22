@@ -6085,14 +6085,15 @@ function renderWealth(){
   reviewAction.hidden=netComplete;
   const pending=missing[0]?.a;
   reviewAction.dataset.wealthJump=pending?
-   (savings.some(({a})=>a.id===pending.id)?'traceWealthSavings':'traceWealthInvestments'):
+   (other.some(({a})=>a.id===pending.id)?'patOther':savings.some(({a})=>a.id===pending.id)?'traceWealthSavings':'traceWealthInvestments'):
    'traceWealthCash';
+  reviewAction.setAttribute('aria-controls',reviewAction.dataset.wealthJump);
  }
  const tile=({a,p})=>{
   const isSavings=a.savingsTracking==='linked'||
    ['CELI','Épargne','Livret','Savings'].includes(a.type);
   const needsSetup=!isSavings&&!a.investments201&&
-   !state.investmentOperations.some(o=>o.accountId===a.id)&&p.value===0;
+   !state.investmentOperations.some(o=>o.accountId===a.id)&&(p.value===0||p.value===null);
   const evidence=!isSavings?a.investments201?.brokerCapture:null;
   const detailed=a.investments201;
   const statement=detailed?.snapshots?.findLast(x=>x.confirmed===true&&Number.isSafeInteger(x.netCents));
@@ -7771,7 +7772,7 @@ function trace202BindWealthActions(){
   if(!button||!page.contains(button))return;
   if(button.matches('[data-wealth-jump]')){
    const id=button.dataset.wealthJump;
-   if(!['traceWealthInvestments','traceWealthSavings','traceWealthCash'].includes(id))return;
+   if(!['traceWealthInvestments','traceWealthSavings','traceWealthCash','patOther'].includes(id))return;
    const section=page.querySelector('#'+id);
    if(!section)return;
    const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
