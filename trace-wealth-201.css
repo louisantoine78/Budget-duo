@@ -479,3 +479,40 @@
 .w201-insurance-entry .w201-field{margin-bottom:2px}
 @media(max-width:370px){.w201-insurance-support{grid-template-columns:12px minmax(0,1fr);gap:8px}
  .w201-insurance-support>strong{grid-column:2;font-size:15px}}
+
+/* Investment report and ledger entry */
+#wealthBalance{display:flex;width:100%;align-items:center;justify-content:space-between;text-align:left;
+ padding:14px 16px;background:#e7f3eb;color:#154b3a;border:1px solid #cce4d6;border-radius:16px;gap:10px}
+#wealthBalance b,#wealthBalance small{display:block}
+#wealthBalance b{font-size:15px}#wealthBalance small{font-size:12px;margin-top:4px;color:#476b5e}
+#wealthBalance>span+span{font-size:24px}
+.w201 [hidden]{display:none!important}
+.w201 .w201-field input,.w201 .w201-field select,.wr-year select{font-size:16px;min-width:0;max-width:100%}
+.w201 .w201-field input[readonly]{background:#e6f2e9}
+.w201 .w201-listrow{flex-wrap:wrap;overflow-wrap:anywhere}
+.w201 .w201-listrow strong{text-align:right;white-space:normal}
+.w201 .w201-listrow>span{flex:1;min-width:90px}
+.wr-year,.wr-pair{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px}
+.wr-year{font-weight:750;font-size:14px;margin:12px 0}
+.wr-year select{background:#eff6ef;border:1px solid #ccded0;min-height:44px;color:#1c4d38;border-radius:12px;padding:6px 14px}
+.wr-block{border:1px solid #dce7dd;background:#fffefa;border-radius:16px;padding:15px;margin:13px 0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.wr-block h3{margin:0 0 10px;font-size:16px;letter-spacing:-.025em}
+.wr-block h4{margin:16px 0 6px;color:#287454;font-size:14px}
+.wr-block p,.wr-report p{font-size:12px;color:#50695e;line-height:1.55}
+.wr-pair{font-size:13px;padding:5px 0;color:#455f53}
+.wr-pair b{color:#153f30;margin-left:auto}
+.wr-block summary{cursor:pointer;font-weight:720;min-height:44px;padding:12px 0;font-size:13px}
+.wr-block summary strong{float:right;margin-left:6px;max-width:100%}
+.wr-block summary:after{content:"";display:block;clear:both}
+.wr-line{border-top:1px solid #e0eae2;margin-top:6px}
+.wr-months>div{display:grid;grid-template-columns:42px repeat(3,minmax(0,1fr));gap:3px;text-align:right;
+ font-size:11px;padding:8px 0;border-bottom:1px solid #e1ede4}
+.wr-months>div>b:first-child,.wr-months small{text-align:left}
+.wr-months small,.wr-months meter{grid-column:1/-1;width:100%;font-size:11px;color:#356850}
+.wr-months meter{height:7px;accent-color:#2b7957}
+.wr-plan{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;border:1px solid #dae8de;border-radius:12px}
+.wr-plan label{display:flex;align-items:center;gap:4px;font-size:12px;min-height:38px}
+.wr-plan label input{width:17px;height:17px;accent-color:#246449}
+.wr-insight{background:#e6f2ea;border-radius:16px;padding:14px 16px;color:#204d39}
+.wr-insight p{margin:7px 0 0;color:#2d5542;overflow-wrap:anywhere}
+.w201 .w201-history>div{flex-wrap:wrap}

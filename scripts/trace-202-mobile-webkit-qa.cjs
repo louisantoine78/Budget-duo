@@ -221,6 +221,62 @@ async function saveImage(page,label,step){
  for(let i=0;i<count;i++)console.log('QA_IMAGE_PART '+name+' '+i+' '+b64.slice(i*7000,(i+1)*7000));
  console.log('QA_IMAGE_END '+name);
 }
+async function journalQA(page,label){
+ await page.evaluate(()=>{
+  const accounts=['PEA','Dépôt de garantie','REER'].map((type,i)=>({
+   type,name:type+' fictif',owner:i===2?'partner':'la',id:'a'+i,currency:i?'CAD':'EUR'}));
+  window.journalFixture=accounts;
+  window.TraceWealth201.connect({
+   context(){return {active:true,scope:'couple',viewer:'la',accounts,operations:[]};},
+   openSheet(t,h){document.body.innerHTML='<main id="lab-stage">'+h+'</main>';},
+   async save(id,p){
+    if(id==='a2')throw Error('Read only');
+    window.TraceWealth201Engine.evaluate(p);
+    accounts.find(x=>x.id===id).investments201=structuredClone(p);
+   }
+  });
+  window.TraceWealth201.open('a0');
+ });
+ const act=(name,id)=>page.locator('[data-w201="'+name+'"]'+(id?'[data-id="'+id+'"]':'')).first().tap();
+ const fill=async fields=>{
+  for(const [name,value] of Object.entries(fields)){
+   const loc=page.locator('[name="'+name+'"]');
+   if(['type','securityId','newType'].includes(name))await loc.selectOption(value);
+   else await loc.fill(value);
+  }
+ };
+ const save=async()=>{
+  await page.locator('#w201-save').tap();
+  await page.waitForFunction(()=>!document.querySelector('#w201-form')||document.querySelector('#w201-error')?.textContent);
+  assert.equal(await page.locator('#w201-error').count(),0,await page.locator('#w201-error').allTextContents()+'');
+ };
+ await act('cash');await fill({date:'2024-01-01',cash:'0'});await save();
+ await act('new-operation');await fill({type:'deposit',date:'2024-01-02',amount:'500'});await save();
+ await act('new-operation');await fill({type:'buy',date:'2024-01-02',securityId:'new',newName:'Atlas',newSymbol:'ATL',newType:'ETF',quantity:'10',unitPrice:'20',fee:'1'});
+ await assertLayout(page,label,'first-buy');await save();
+ const id=await page.evaluate(()=>journalFixture[0].investments201.catalog[0].id);
+ await act('new-operation');await fill({type:'dividend',date:'2024-03-23',securityId:id,units:'10',perUnit:'0,75'});await save();
+ await act('new-operation');await fill({type:'sell',date:'2024-03-24',securityId:id,quantity:'4',unitPrice:'23'});await save();
+ await assertLayout(page,label,'investment-ledger');
+ await act('tab','positions');await act('position');await act('quote');
+ await fill({date:'2024-11-02',price:'25',source:'Test'});await save();
+ await act('strategy');await page.locator('[name="months"]').first().check();await save();
+ await act('tab','positions');await act('tab','analysis');await page.selectOption('#wr-year','2024');
+ await page.locator('summary').first().tap();
+ assert.match(await page.locator('.wr-months').innerText(),/7,50/);
+ await assertLayout(page,label,'annual-report');
+ await act('reconcile');await fill({date:'2024-11-02',value:'548.50',source:'Test'});
+ await page.check('[name="approved"]');await save();
+ assert.equal(await page.evaluate(()=>journalFixture[0].investments201.status),'verified');
+ await page.evaluate(()=>TraceWealth201.open('a1'));await act('statement');
+ await fill({net:'135',value:'125',source:'Test'});await page.check('[name="approved"]');await save();
+ assert.equal(await page.evaluate(()=>TraceWealth201.netWorthBridge(journalFixture[1]).nativeCents),12500);
+ await page.evaluate(()=>TraceWealth201.openBalance());
+ await assertLayout(page,label,'couple-balance');
+ assert.match(await page.locator('#w201-root').innerText(),/Partenaire/);
+ await page.evaluate(()=>TraceWealth201.open('a2'));
+ assert.equal(await page.locator('[data-w201="new-position"]').count(),0);
+}
 async function run(){
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  const browser=await webkit.launch({headless:true});
@@ -406,6 +462,9 @@ async function run(){
     assert.equal(savedCapture.operations.length,0);
     assert.equal(savedCapture.status,'draft');
     assert.ok(savedCapture.brokerCapture.partial);
+    await page.goto(origin+'/experiments/trace-201-analytics-demo.html',{waitUntil:'load'});
+    await page.locator('#w201-root').waitFor();
+    await journalQA(page,label);
     assert.deepEqual(external.filter(url=>!url.startsWith('blob:')),[],label+' attempted external network request');
     assert.deepEqual(errors.filter(error=>!error.startsWith('request failed blob:')),[],label+' page error');
     console.log('QA_MOBILE_PASS '+label);

@@ -71,9 +71,9 @@ test('version, assets, original wealth sections, live host bridge and conservati
  const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
  const main=fs.readFileSync(path.join(root,'v5-app-5.37.0.js'),'utf8');
  const version=JSON.parse(fs.readFileSync(path.join(root,'trace-version.json'),'utf8'));
- assert.equal(version.build,'5.37.19');
+ assert.equal(version.build,'5.37.20');
  assert.ok(version.release.includes('2.0.2'));
- assert.ok(main.includes("window.__TRACE_BUILD__='5.37.19'"));
+ assert.ok(main.includes("window.__TRACE_BUILD__='5.37.20'"));
  assert.match(html,/id="trace201Entry"/);
  assert.ok(html.includes('trace-wealth-201-engine.js?v=2.0.2'));
  assert.ok(html.includes('trace-wealth-201.js?v=2.0.2'));
@@ -114,7 +114,7 @@ test('native TRACE 2.0.1 UI uses authenticated existing accounts, respects owner
   assert.match(last,/REER fictif/);
   assert.doesNotMatch(last,/Dassault Systèmes|Air Liquide/);
   W.open(a.id);
-  assert.match(last,/Aucune position initiale/);
+  assert.match(last,/Aucun titre détenu/);
   assert.match(last,/Position initiale/);
   W.open(partner.id);
   assert.match(last,/REER fictif/);
@@ -406,14 +406,14 @@ test('TRACE 2.0.2 release stamp, runtime and investment assets remain aligned',(
  const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
  const app=fs.readFileSync(path.join(root,'v5-app-5.37.0.js'),'utf8');
  const ui=fs.readFileSync(path.join(root,'trace-wealth-201.js'),'utf8');
- assert.equal(version.build,'5.37.19');
+ assert.equal(version.build,'5.37.20');
  assert.ok(version.release.startsWith('TRACE 2.0.2'));
- assert.ok(app.includes("window.__TRACE_BUILD__='5.37.19';window.__TRACE_PUBLIC_RELEASE__='2.0.2';"));
- assert.ok(html.includes('<meta name="trace-build" content="5.37.19">'));
+ assert.ok(app.includes("window.__TRACE_BUILD__='5.37.20';window.__TRACE_PUBLIC_RELEASE__='2.0.2';"));
+ assert.ok(html.includes('<meta name="trace-build" content="5.37.20">'));
  for(const asset of ['trace-wealth-201.css','trace-wealth-201-engine.js','trace-wealth-201.js']){
-  assert.ok(html.includes(asset+'?v='+(asset==='trace-wealth-201.js'?'2.0.2.3':asset==='trace-wealth-201.css'?'2.0.2.6':'2.0.2')),'Missing cache-bust: '+asset);
+  assert.ok(html.includes(asset+'?v='+(asset==='trace-wealth-201.js'?'2.0.2.4':asset==='trace-wealth-201.css'?'2.0.2.7':'2.0.2.1')),'Missing cache-bust: '+asset);
  }
- assert.ok(html.includes('v5-app-5.37.0.js?v=5.37.19'));
+ assert.ok(html.includes('v5-app-5.37.0.js?v=5.37.20'));
  assert.ok(ui.includes("host.openSheet('Investissements · TRACE 2.0.2'"));
 });
 
@@ -487,12 +487,12 @@ test('CSP-safe production bridge connects real investment module without inline 
  assert.match(html,/Content-Security-Policy/);
  assert.match(html,/script-src 'self' https:\/\/cdn\.jsdelivr\.net/);
  assert.doesNotMatch(html,/script-src[^;"]*'unsafe-inline'/);
- assert.ok(html.includes('trace-wealth-201.js?v=2.0.2.3'));
+ assert.ok(html.includes('trace-wealth-201.js?v=2.0.2.4'));
  assert.ok(!html.includes('window.TraceWealth201?.connect(window.Trace201Host)'));
  assert.ok(js.includes('if(root.Trace201Host)api.connect(root.Trace201Host);'));
  assert.ok(app.includes('window.Trace201Host=Object.freeze({'));
- assert.ok(html.indexOf('src="v5-app-5.37.0.js?v=5.37.19"')<
-   html.indexOf('src="trace-wealth-201.js?v=2.0.2.3"'));
+ assert.ok(html.indexOf('src="v5-app-5.37.0.js?v=5.37.20"')<
+   html.indexOf('src="trace-wealth-201.js?v=2.0.2.4"'));
  assert.ok(!js.includes('createClient('));
  assert.ok(!js.includes('localStorage'));
 });
@@ -549,8 +549,8 @@ test('TRACE 2.0.2 Patrimoine never shows an invented zero for imported broker ho
  const nativeMoney=(n,c)=>c+':'+Number(n).toFixed(2);
  const money=n=>'CAD:'+Number(n).toFixed(2);
  const window={TraceWealth201:{productionSummary:()=>({ready:true,value:3819.25})}};
- const tile=Function('state','window','nativeMoney','money','esc','me',
-  'return ('+expression+');')(state,window,nativeMoney,money,x=>String(x),'la');
+ const tile=Function('state','window','nativeMoney','money','esc','me','wealthScope',
+  'return ('+expression+');')(state,window,nativeMoney,money,x=>String(x),'la','mine');
  const a={id:'pea',name:'PEA TEST',type:'PEA',currency:'EUR',investments201:{
   status:'draft',positions:[{id:'air'},{id:'cda'},{id:'sp'},{id:'dsy'}],
   brokerCapture:{date:'2026-11-08',currency:'EUR',
@@ -729,4 +729,91 @@ test('Assurance-vie: two source-backed monetary supports, no invented stock posi
  assert.match(source,/await save\(a,next\)/);
  assert.match(app,/p\.brokerCapture\|\|p\.insurance/);
  assert.match(app,/hasInsurance&&p\.netReady/);
+});
+
+function fictionalJournal(){
+ const p={...W.blank(acct()),openingDate:'2023-01-01',openingCashConfirmed:true,
+  catalog:[{id:'s',name:'Titre A',assetType:'ETF',strategy:{dividendMonths:[3,8]}}],
+  operations:[
+   {type:'deposit',date:'2023-01-01',amountCents:100000},
+   {type:'buy',date:'2023-01-02',securityId:'s',quantityMicro:E.quantity(10),unitPriceUnits:E.price(10),feeCents:100},
+   {type:'buy',date:'2023-02-01',securityId:'s',quantityMicro:E.quantity(10),unitPriceUnits:E.price(20),feeCents:100},
+   {type:'sell',date:'2023-02-02',securityId:'s',quantityMicro:E.quantity(5),unitPriceUnits:E.price(17),feeCents:50},
+   {type:'dividend',date:'2023-03-01',securityId:'s',amountCents:300},
+   {type:'fee',date:'2023-05-01',amountCents:125},
+   {type:'withdrawal',date:'2023-06-01',amountCents:5000},
+   {type:'sell',date:'2024-01-12',securityId:'s',quantityMicro:E.quantity(15),unitPriceUnits:E.price(13)},
+   {type:'dividend',date:'2024-04-01',amountCents:75}
+  ].map((o,i)=>({...o,id:String(i)}))};
+ return E.setQuote(p,'s',{date:'2023-12-31',priceUnits:E.price(16),source:'Test'});
+}
+test('Annual journal separates contributions, cost, partial sales, cash income and standalone fees',()=>{
+ const p=fictionalJournal(),r=E.report(p,'2023-12-31'),x=r.end.lines[0];
+ assert.equal(r.annualDeposits,100000);assert.equal(r.net,95000);
+ assert.equal(r.months[2].dividends,300);assert.equal(r.months[2].payments[0].name,'Titre A');
+ assert.deepEqual(r.months[7].expected,['Titre A']);assert.equal(r.months[7].dividends,0);
+ assert.equal(x.buyUnits,E.price('15.1'));assert.equal(x.sellUnits,E.price('16.9'));
+ assert.equal(x.soldMicro,5000000);assert.equal(x.heldMicro,15000000);
+ assert.equal(x.realizedCents,900);assert.equal(x.unrealizedCents,1350);
+ assert.equal(x.incomePct,1200/30200*100);assert.equal(x.profitCents,2550);
+ assert.equal(r.annualGain,2425);assert.equal(r.value,97425);assert.equal(r.gain,r.end.profitCents);
+ assert.equal(r.annualPct,2.425);assert.equal(r.roi,2425/95000*100);
+ assert.equal(E.report(p,'2023-11-30').value,null,'no forward quote');
+});
+test('Closed securities survive, annual gain removes previous latent gain, new cycle resets cost',()=>{
+ const p=fictionalJournal(),r=E.report(p,'2024-12-31');
+ assert.equal(r.end.positions.length,0);assert.equal(r.end.lines[0].heldMicro,0);
+ assert.equal(r.changeInLatent,-1350);assert.equal(r.annualRealized,-3150);assert.equal(r.annualGain,-4425);
+ assert.equal(r.annualDividends,75);assert.equal(r.end.lines[0].dividendsCents,300);
+ assert.equal(r.months[3].payments[0].name,'Non attribué');
+ assert.equal(r.gain,-2000);assert.equal(r.gain,r.end.profitCents);
+ const next=E.appendOperation(p,{id:'reopen',date:'2025-02-03',type:'buy',securityId:'s',quantityMicro:E.quantity(2),unitPriceUnits:E.price(25)});
+ assert.equal(E.evaluate(next).valueCents,null,'do not apply a quote from a previous cycle');
+ assert.equal(E.evaluate(next).lines[0].averageCostUnits,E.price(25));
+ assert.equal(E.evaluate(next).lines[0].realizedCents,-2250);
+});
+test('A journal starting with a deposit can reconcile with no invented opening positions',()=>{
+ const p=fictionalJournal();p.operations=p.operations.slice(0,7);
+ const checked=W.reconcile(p,{date:'2023-12-31',value:'974.25',source:'Test'});
+ assert.equal(W.productionSummary(checked).value,974.25);
+ assert.equal(checked.positions.length,0);
+ assert.equal(W.netWorthBridge({...acct(),investments201:checked,fxCadPerUnit:1.5,fxRateDate:'2023-12-31',fxRateProvider:'Test'},false,'2023-12-31').cadCents,146138);
+});
+test('No assumed deposits for existing holdings, unknown cost, or zero denominator',()=>{
+ const p=E.setQuote(started(),'line-a',{date:'2026-11-01',priceUnits:E.price(70),source:'Test'});
+ const r=E.report(p,'2026-12-31');
+ assert.equal(r.net,null);assert.equal(r.gain,null);assert.equal(r.annualGain,null);
+ assert.equal(E.report({...p,openingNetCents:30000},'2026-12-31').gain,4000);
+ assert.equal(E.report({...p,openingNetCents:0},'2026-12-31').roi,null);
+});
+test('Statement-only accounts use only the latest confirmed observation in range',()=>{
+ const a={...acct(),type:'Placement sur relevé',currency:'CAD'};
+ a.investments201={...W.blank(a),openingDate:'2023-01-01',snapshots:[
+  {date:'2023-01-01',valueCents:1200,netCents:1000,confirmed:true,source:'A'},
+  {date:'2024-02-01',valueCents:1850,netCents:1800,confirmed:true,source:'B'}]};
+ assert.equal(W.netWorthBridge(a,false,'2023-12-31').cadCents,1200);
+ assert.equal(W.netWorthBridge(a,false,'2024-12-31').cadCents,1850);
+ assert.equal(W.netWorthBridge(a,true,'2024-12-31').ready,false);
+ a.investments201.snapshots[0].confirmed=false;
+ assert.equal(W.netWorthBridge(a,false,'2024-12-31').ready,false);
+});
+test('Couple balance consolidates each envelope once and never adds currencies',()=>{
+ const fixture=(owner,currency,value)=>{const a={id:owner+currency,owner,currency,name:'Account '+owner+currency,type:'Placement sur relevé'};
+  a.investments201={...W.blank(a),openingDate:'2022-01-01',snapshots:[
+   {date:'2022-01-01',valueCents:value,netCents:10000,confirmed:true,source:'Test'}]};
+  return a;};
+ const accounts=[fixture('la','EUR',11500),fixture('partner','EUR',8000),fixture('la','CAD',14000)];
+ const saved=global.document;
+ let sheet='',scope='couple';
+ global.document={querySelector(){return {querySelectorAll(){return [];},querySelector(){return null;}};}};
+ try{
+  W.connect({context:()=>({active:true,viewer:'la',scope,accounts:scope==='couple'?accounts:accounts.filter(a=>a.owner==='la'),operations:[]}),
+   openSheet(_title,html){sheet=html;},async save(){throw Error('No write during reporting');}});
+  W.openBalance();
+  assert.match(sheet,/195,00/);assert.match(sheet,/140,00/);assert.doesNotMatch(sheet,/335,00/);
+  assert.match(sheet,/Account partnerEUR/);assert.match(sheet,/-2,50/);
+  scope='mine';W.openBalance();
+  assert.doesNotMatch(sheet,/Account partnerEUR|195,00/);
+  assert.match(sheet,/115,00/);
+ }finally{global.document=saved;}
 });
