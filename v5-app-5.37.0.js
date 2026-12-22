@@ -1,4 +1,4 @@
-(()=>{'use strict';window.__TRACE_BUILD__='5.37.20';window.__TRACE_PUBLIC_RELEASE__='2.0.2';
+(()=>{'use strict';window.__TRACE_BUILD__='5.37.21';window.__TRACE_PUBLIC_RELEASE__='2.0.2';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const now=new Date(),CM=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`;
 const money=v=>new Intl.NumberFormat('fr-CA',{style:'currency',currency:'CAD',maximumFractionDigits:0}).format(Number(v||0));
@@ -13,6 +13,16 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const initials=n=>String(n||'?').trim().split(/\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase();
 const initialBudgetMonth=new URLSearchParams(location.search).get('month');
 let client,session,household,workspaceLoadPromise=null,me='la',partner='partner',homeScope='mine',budgetScope='mine',budgetMonth=/^\d{4}-\d{2}$/.test(initialBudgetMonth||'')?initialBudgetMonth:CM,wealthScope='mine',analysisScope='mine',tab='transactions',activityMonth=CM;
+// Keep the board's dated observations and targets separate from account journals.
+async function saveWealthBoard(scopeId,update){
+ if(!session?.user?.id||!household?.id||scopeId!==scope(wealthScope))throw Error('Vue modifiée. Rouvre le patrimoine.');
+ const h=state.household,old=h.wealthBoard||{};
+ const next=update(old[scopeId]||{});
+ h.wealthBoard={...old,[scopeId]:next};
+ try{await saveHouseholdSettings();}
+ catch(err){h.wealthBoard=old;throw err;}
+ renderWealth();
+}
 let internationalQuotes={},internationalQuoteAttempt=new Set(),internationalFxBusy=false;
 // 5.37 candidate: revisions are server-owned; never fall back to unchecked writes.
 const traceDocRevisions=new Map(),traceWriteQueues=new Map();
@@ -2493,13 +2503,35 @@ function openInvestmentAccountAdd(placement=false){
     '<button class="primary full" id="saveInvestmentAccount" type="button" style="margin-top:18px">Ajouter le compte</button>'+
     '<button class="secondary full" id="cancelInvestmentAccount" type="button" style="margin-top:8px">Annuler</button>'
   );
-  if(placement===true)$('#investmentAccountType').value='PEA';
+  const products=[
+   ['France','EUR','Livret','savings',['Livret A','LDDS','LEP','Livret jeune','PEL','CEL','Compte à terme']],
+   ['Placements en France','EUR','Courtage','titles',['PEA-PME','Compte-titres ordinaire','PEA assurance']],
+   ['Retraite et épargne salariale','EUR','Placement sur relevé','statement',['PER individuel','PER collectif','PER obligatoire','PEE','PERCO','Contrat de capitalisation','SCPI','OPCI','Épargne entreprise']],
+   ['Canada','CAD','Courtage','titles',['CELIAPP','REEE','REEI','CRI','FRV','FERR','Compte non enregistré']],
+   ['Relevés canadiens','CAD','Placement sur relevé','statement',['CPG','Régime de retraite','REER collectif','RPDB','Fonds distincts','Obligations d’épargne']],
+   ['Autres placements','','Placement sur relevé','statement',['Investissement privé','Métaux précieux','Financement participatif','Autre fonds']],
+   ['Biens','','Placement sur relevé','property',['Résidence principale','Immobilier locatif','Résidence secondaire','Terrain','Véhicule','Autre bien']],
+   ['Dettes hors cartes','','Placement sur relevé','debt',['Prêt immobilier','Prêt automobile','Prêt étudiant','Prêt personnel','Marge de crédit','Autre dette']]
+  ];
+  const selector=$('#investmentAccountType');
+  for(const [group,unit,type,kind,names] of products){
+   const set=document.createElement('optgroup');set.label=group;
+   for(const name of names){
+    const option=new Option(name,name);Object.assign(option.dataset,{type,kind,unit});set.append(option);
+   }
+   selector.append(set);
+  }
+  if(placement===true)selector.value='PEA';
   $('#cancelInvestmentAccount').onclick=closeSheet;
   const refreshSavings=()=>{
-   const saving=['CELI','Épargne','Livret'].includes($('#investmentAccountType').value);
+   const product=selector.selectedOptions[0].dataset;
+   const saving=['CELI','Épargne','Livret'].includes(product.type||selector.value);
    $('#newSavingsReference').classList.toggle('hidden',!saving);
    const chosen=$('#investmentAccountType').value;
-   $('#investmentTypeHelp').textContent=chosen==='Assurance-vie'?
+   $('#investmentTypeHelp').textContent=product.kind==='debt'?'Inscris le capital restant dû en positif. TRACE le déduit une seule fois. N’ajoute pas une carte déjà suivie.':
+    product.kind==='property'?'Valeur estimée du bien avant déduction du prêt. Ajoute le prêt séparément.':
+    product.kind==='statement'?'Actualise les versements nets et la valeur à chaque relevé.':
+    chosen==='Assurance-vie'?
     'Assurance-vie : placement en fonds euros et/ou unités de compte. Ajoute les supports et leur valorisation de rachat dans le suivi des investissements ; ce n’est pas un compte courant.':
     ['Épargne salariale','Dépôt de garantie','Placement sur relevé'].includes(chosen)?
     'Suivi par relevé daté avec deux montants, le net versé et la valeur actuelle.':
@@ -2507,10 +2539,18 @@ function openInvestmentAccountAdd(placement=false){
     'Suivi par titre, avec achats, ventes, cours et dividendes.';
    $('#newSavingsAmountLabel').textContent='Solde réel à cette date ('+$('#investmentAccountCurrency').value+')';
   };
-  $('#investmentAccountType').onchange=refreshSavings;
+  selector.onchange=()=>{
+   const unit=selector.selectedOptions[0].dataset.unit||
+    (['PEA','Assurance-vie','Livret','Épargne salariale'].includes(selector.value)?'EUR':
+    ['CELI','CELI titres','REER'].includes(selector.value)?'CAD':'');
+   if(unit)$('#investmentAccountCurrency').value=unit;
+   refreshSavings();
+  };
+  if(placement===true)selector.onchange();
   $('#investmentAccountCurrency').onchange=refreshSavings;refreshSavings();
   $('#saveInvestmentAccount').onclick=async()=>{
-    const name=$('#investmentAccountName').value.trim(),type=$('#investmentAccountType').value,currency=$('#investmentAccountCurrency').value,
+    const product=selector.selectedOptions[0].dataset;
+    const name=$('#investmentAccountName').value.trim(),type=product.type||selector.value,currency=$('#investmentAccountCurrency').value,
       savings=['CELI','Épargne','Livret'].includes(type),
       openingRaw=$('#newSavingsAmount').value.trim(),openingDate=$('#newSavingsDate').value,
       openingAmount=openingRaw!==''?window.TraceInternational.exactMoney(openingRaw):null;
@@ -2521,7 +2561,8 @@ function openInvestmentAccountAdd(placement=false){
     if(savings&&state.investmentAccounts.some(a=>a.owner===me&&a.name.trim().toLowerCase()===name.toLowerCase())){
      $('#newSavingsError').textContent='Un compte de patrimoine porte déjà ce nom.';return;
     }
-    const item={id:investmentDocId(),owner:me,name,type,currency,fxCadPerUnit:currency==='CAD'?1:null,fxAutoUpdate:currency!=='CAD',fxRateDate:null,
+    const item={id:investmentDocId(),owner:me,name,type,currency,
+      ...(product.kind?{productLabel:selector.value,productKind:product.kind}:{}),fxCadPerUnit:currency==='CAD'?1:null,fxAutoUpdate:currency!=='CAD',fxRateDate:null,
       currentValueCad:0,valueCad:0,
       ...(savings?{savingsTracking:'linked',openingDate:openingRaw?openingDate:null,openingBalance:openingAmount}:{})};
     const btn=$('#saveInvestmentAccount');btn.disabled=true;btn.textContent='Enregistrement…';
@@ -6010,8 +6051,8 @@ function openPortfolioAnalysis(){
 }
 
 function renderWealth(){
- const sId=scope(wealthScope),owners=sId==='couple'?['la','partner']:[sId],bk=bank(sId),accounts=state.investmentAccounts.filter(a=>owners.includes(a.owner));
- requestInternationalRates(accounts.map(a=>window.TraceInternational.currency(a)));
+ const sId=scope(wealthScope),owners=sId==='couple'?['la','partner']:[sId],bk=bank(sId),accounts=state.investmentAccounts.filter(a=>owners.includes(a.owner)&&!a.archived);
+ requestInternationalRates(['EUR',...accounts.map(a=>window.TraceInternational.currency(a))]);
  const ports=accounts.map(a=>({a,p:trace202PortfolioForNet(a)}));
  // Unverified positions, incomplete FX and pending bank reconciliation
  // must not leak into an apparently complete net-worth total.
@@ -6037,20 +6078,22 @@ function renderWealth(){
   'Les valeurs non rapprochées ne sont pas comptées dans le patrimoine net.';
  const savings=ports.filter(({a})=>a.savingsTracking==='linked'||
   ['CELI','Épargne','Livret','Savings'].includes(a.type));
- const placements=ports.filter(({a})=>!savings.some(({a:shown})=>shown.id===a.id));
+ const other=ports.filter(({a})=>['property','debt'].includes(a.productKind));
+ const placements=ports.filter(x=>!other.includes(x)&&!savings.includes(x));
  const reviewAction=$('#wealthReviewAction');
  if(reviewAction){
   reviewAction.hidden=netComplete;
   const pending=missing[0]?.a;
   reviewAction.dataset.wealthJump=pending?
-   (savings.some(({a})=>a.id===pending.id)?'traceWealthSavings':'traceWealthInvestments'):
+   (other.some(({a})=>a.id===pending.id)?'patOther':savings.some(({a})=>a.id===pending.id)?'traceWealthSavings':'traceWealthInvestments'):
    'traceWealthCash';
+  reviewAction.setAttribute('aria-controls',reviewAction.dataset.wealthJump);
  }
  const tile=({a,p})=>{
   const isSavings=a.savingsTracking==='linked'||
    ['CELI','Épargne','Livret','Savings'].includes(a.type);
   const needsSetup=!isSavings&&!a.investments201&&
-   !state.investmentOperations.some(o=>o.accountId===a.id)&&p.value===0;
+   !state.investmentOperations.some(o=>o.accountId===a.id)&&(p.value===0||p.value===null);
   const evidence=!isSavings?a.investments201?.brokerCapture:null;
   const detailed=a.investments201;
   const statement=detailed?.snapshots?.findLast(x=>x.confirmed===true&&Number.isSafeInteger(x.netCents));
@@ -6077,7 +6120,7 @@ function renderWealth(){
   const pendingDetails=(hasDetailedPositions||hasInsurance)&&!p.netReady;
   const shownValue=p.reviewRequired?'Mouvement à vérifier':
    isSavings&&!p.configured?'À configurer':needsSetup?'À initialiser':
-   statement?nativeMoney(statement.valueCents/100,a.currency):
+   statement?nativeMoney((a.productKind==='debt'?-1:1)*statement.valueCents/100,a.currency):
    captured?nativeMoney(referenceCents/100,a.currency):
    hasInsurance&&p.netReady?nativeMoney(p.value,a.currency):
    hasInsurance&&pendingDetails&&Number.isSafeInteger(detailed.insurance.totalCents)?
@@ -6114,6 +6157,10 @@ function renderWealth(){
  quickCount('wealthQuickInvestments',placements.length);
  quickCount('wealthQuickSavings',savings.length);
  quickCount('wealthQuickCash',banks.length);
+ if($('#patOther')){
+  $('#patOther').hidden=!other.length;
+  $('#patOtherGrid').innerHTML=other.map(tile).join('');
+ }
  const savingsNode=$('#wealthSavingsGrid'),placementsNode=$('#wealthInvestmentsGrid');
  if(savingsNode)savingsNode.innerHTML=savings.length?savings.map(tile).join(''):
   '<div class="trace-wealth-empty">Aucun compte d’épargne suivi. Ajoute un livret ou un CELI pour commencer.</div>';
@@ -6165,6 +6212,13 @@ function renderWealth(){
    cardDebt:cardValues.every(x=>x.cad!==null&&Number(x.native)<=0)?cardValues.reduce((n,x)=>n+Math.max(0,-x.cad),0):null,
    net:bankMissing.length?null:bankCAD,needsCardReview:cardValues.some(x=>Number(x.native)>0)};
  window.TraceInsights.renderWealth($('#wealthTrend'),insightWealthData(sId,bankSummary,ports,missing));
+ if($('#patOverview')&&window.TraceWealth201?.paint){
+  window.TraceWealth201.paint({scopeId:sId,viewer:me,ports,day:localDateISO(),fx:internationalQuotes.EUR,
+   total:netComplete?Math.round(total*100):null,board:state.household.wealthBoard?.[sId]||{},
+   banks:bankValues.map(x=>({...x,card:accountType(x.a)==='card',ready:!bankMissing.includes(x)})),
+   add:()=>openInvestmentAccountAdd(true),openBank:openAccountSettings,openAccount:openInvestmentAccount,
+   save:fn=>saveWealthBoard(sId,fn),redraw:renderWealth});
+ }
  updateSegments();
 }
 // TRACE 2.0.1: scoped, additive bridge into the existing Patrimoine panel.
@@ -6176,7 +6230,7 @@ window.Trace201Host=Object.freeze({
   const owners=wealthScope==='couple'?['la','partner']:[me];
   const accounts=state.investmentAccounts.filter(a=>owners.includes(a.owner)&&!a.archived);
   const ids=new Set(accounts.map(a=>a.id));
-  return{active:true,viewer:me,scope:wealthScope,
+  return{active:true,viewer:me,scope:wealthScope,identity:household.id+'|'+session.user.id,
    accounts,operations:state.investmentOperations.filter(o=>ids.has(o.accountId))};
  },
  openSheet,
@@ -7305,6 +7359,7 @@ async function init(){
     window.TraceEmailConfirmation?.handleSession?.(session);
     if(window.TracePasswordRecovery?.onAuthEvent?.(event,session))return;
     if(event==='SIGNED_OUT'){
+      window.TraceWealth201?.stopPrices?.();
       trace20LegacyBankTransactions=[];trace20LegacyBankReconciliations=[];
       household=null;
       workspaceLoadPromise=null;
@@ -7717,7 +7772,7 @@ function trace202BindWealthActions(){
   if(!button||!page.contains(button))return;
   if(button.matches('[data-wealth-jump]')){
    const id=button.dataset.wealthJump;
-   if(!['traceWealthInvestments','traceWealthSavings','traceWealthCash'].includes(id))return;
+   if(!['traceWealthInvestments','traceWealthSavings','traceWealthCash','patOther'].includes(id))return;
    const section=page.querySelector('#'+id);
    if(!section)return;
    const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
