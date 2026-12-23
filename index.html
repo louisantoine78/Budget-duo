@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-title" content="Trace">
 <meta name="format-detection" content="telephone=no">
 <meta name="description" content="TRACE — ton budget, ton activité et ton patrimoine au même endroit.">
-<meta name="trace-build" content="5.37.21">
+<meta name="trace-build" content="5.37.22">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; connect-src 'self' https://eiqvabddtgfonouyeavi.supabase.co wss://eiqvabddtgfonouyeavi.supabase.co https://www.bankofcanada.ca https://eodhd.com https://cdn.jsdelivr.net https://tessdata.projectnaptha.com; script-src 'self' https://cdn.jsdelivr.net 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; object-src 'none'; form-action 'self'; base-uri 'self';">
 <meta name="robots" content="noindex, nofollow">
 <title>TRACE</title>
@@ -40,7 +40,7 @@
 <link rel="stylesheet" href="trace-email-confirmation-1.0.0.css">
 <link rel="stylesheet" href="trace-premium-panels-5.37.0.css?v=5.37.19">
 <link rel="stylesheet" href="trace-premium-system-5.37.0.css">
-<link rel="stylesheet" href="trace-wealth-201.css?v=2.0.2.8">
+<link rel="stylesheet" href="trace-wealth-201.css?v=2.0.2.9">
 <link rel="stylesheet" href="trace-password-recovery-1.0.0.css">
 </head>
 <body>
@@ -355,39 +355,11 @@
           <div class="sub" id="wealthSub">Liquidités, épargne, placements et dettes</div>
           <div class="trace204-net-footer">
             <p class="trace-wealth-note">Aucun montant manquant n’est estimé.</p>
-            <button type="button" id="wealthReviewAction" data-wealth-jump="traceWealthInvestments" aria-controls="traceWealthInvestments" hidden>Voir les comptes à vérifier <span aria-hidden="true">›</span></button>
+            <button type="button" id="wealthReviewAction" aria-haspopup="dialog" hidden>Voir les comptes à vérifier <span aria-hidden="true">›</span></button>
           </div>
         </article>
       </section>
       <div id="patOverview"></div>
-      <nav class="trace203-wealth-nav" aria-label="Accès rapide aux comptes du patrimoine">
-        <button type="button" data-wealth-jump="traceWealthInvestments" aria-controls="traceWealthInvestments">
-          <span>Placements</span><strong id="wealthQuickInvestments">—</strong>
-        </button>
-        <button type="button" data-wealth-jump="traceWealthSavings" aria-controls="traceWealthSavings">
-          <span>Épargne</span><strong id="wealthQuickSavings">—</strong>
-        </button>
-        <button type="button" data-wealth-jump="traceWealthCash" aria-controls="traceWealthCash">
-          <span>Comptes</span><strong id="wealthQuickCash">—</strong>
-        </button>
-      </nav>
-      <section class="trace-wealth-section" id="traceWealthInvestments" aria-label="Investissements" tabindex="-1">
-        <div class="section-head trace-wealth-section-head"><h2>Investissements</h2><button type="button" id="trace201Entry" aria-label="Ouvrir le suivi détaillé des investissements">Gérer les titres <span aria-hidden="true">›</span></button></div>
-        <button type="button" id="wealthBalance"><span><b>Bilan des placements</b><small>Versements, valeur et dividendes par année</small></span><span aria-hidden="true">›</span></button>
-        <div id="trace201WealthSummary" class="trace201-wealth-summary" aria-live="polite"></div>
-        <div class="portfolio-grid trace-wealth-grid" id="wealthInvestmentsGrid"></div>
-      </section>
-      <section id="patOther" aria-label="Biens et dettes" tabindex="-1" hidden><div class="section-head"><h2>Biens et dettes</h2></div><div class="portfolio-grid trace-wealth-grid" id="patOtherGrid"></div></section>
-      <section class="trace-wealth-section" id="traceWealthSavings" aria-label="Épargne" tabindex="-1">
-        <div class="section-head trace-wealth-section-head"><h2>Épargne</h2><button class="linkbtn" id="addAsset">+ Ajouter</button></div>
-        <div class="portfolio-grid trace-wealth-grid" id="wealthSavingsGrid"></div>
-      </section>
-      <section class="trace-wealth-net-section" id="traceWealthCash" aria-label="Trésorerie et comptes" tabindex="-1">
-        <div class="section-head trace-wealth-section-head"><h2>Trésorerie et comptes</h2></div>
-        <div class="portfolio-grid trace-wealth-grid" id="assetGrid"></div>
-      </section>
-      <div class="section-head trace203-wealth-analysis-head"><h2>Analyse en CAD</h2><button class="linkbtn" id="wealthAnalysis">Détails</button></div>
-      <article class="card clickable" id="wealthChart"><div class="chart" id="wealthTrend"></div><div class="legend"><span><i class="dot dark"></i>Patrimoine</span></div></article>
     </section>
   </main>
 
@@ -482,10 +454,10 @@
  <script>window.__TRACE20_FRESH_START_REQUIRED__=true;</script>
 <script src="trace-password-recovery-1.0.0.js"></script>
 <script src="trace-wealth-201-engine.js?v=2.0.2.2"></script>
-<script src="v5-app-5.37.0.js?v=5.37.21"></script>
-<script src="trace-wealth-201.js?v=2.0.2.5"></script>
+<script src="v5-app-5.37.0.js?v=5.37.22"></script>
+<script src="trace-wealth-201.js?v=2.0.2.6"></script>
 <script src="trace-portfolio-capture-parser-1.0.0.js"></script>
-<script src="trace-portfolio-capture-1.0.0.js?v=5.37.21"></script>
+<script src="trace-portfolio-capture-1.0.0.js?v=5.37.22"></script>
 <script src="trace-bank-doc-1.11.1.js?v=1.11.9"></script>
 <script src="trace-bank-ui-5.37.0.js?v=1.11.6"></script>
 <script src="trace-import-calendar-5.37.0.js?v=5.37.19"></script>

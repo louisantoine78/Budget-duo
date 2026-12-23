@@ -68,14 +68,19 @@
   let list=[],p=null;
   try{list=accounts();const value=account();if(value)p=root.TraceWealth201.load(value);}
   catch(ex){notice=String(ex.message||ex);}
+  if(!list.length){
+   host().openSheet('Importer une capture','<div class="wcap"><p>Ajoute d’abord un portefeuille de titres à ton nom, par exemple un PEA ou un REER. Pour un livret, une assurance-vie ou un bien, utilise la saisie manuelle.</p>'+
+    (host().add?'<button type="button" class="w201-btn primary" id="wcapCreate">Créer un compte</button>':'')+'</div>');
+   const create=node('wcapCreate');if(create)create.onclick=()=>host().add();
+   return;
+  }
   const items=list.map(a=>'<option value="'+esc(a.id)+'" '+(a.id===accountId?'selected':'')+'>'+
    esc(a.name)+' · '+esc(a.currency)+'</option>').join('');
   const sum=proposal?.summary;
   host().openSheet('Importer un portefeuille',
    '<div id="wcap-root" class="wcap">'+
    '<p class="wcap-intro">Ajoute une capture de ton courtier. TRACE propose les quantités, les cours et les espèces, puis te demande de tout vérifier avant sauvegarde.</p>'+
-   (!list.length?'<p class="wcap-alert">Aucun compte de placement personnel compatible. Ajoute d’abord un PEA, un compte-titres ou un REER dans Patrimoine.</p>':
-    '<label class="wcap-field">Portefeuille destinataire<select id="wcapAccount">'+items+'</select></label>')+
+   '<label class="wcap-field">Portefeuille destinataire<select id="wcapAccount">'+items+'</select></label>'+
    field('Date à laquelle tu as consulté le portefeuille','wcapDate',captureDate,'date','max="'+today()+'"')+
    '<div class="wcap-upload"><input id="wcapFile" type="file" accept="image/png,image/jpeg,image/webp" hidden>'+
    '<button type="button" class="w201-btn primary" id="wcapPick">Choisir une capture</button>'+
@@ -103,7 +108,10 @@
     '<p class="wcap-muted">Les informations extraites restent un brouillon de suivi jusqu’au rapprochement avec le relevé courtier. Le budget et les soldes bancaires ne changent pas.</p>'+
    '</div>':'')+
    '</div>');
-  const a=node('wcapAccount');if(a)a.onchange=()=>{accountId=a.value;render();};
+  const a=node('wcapAccount');if(a){
+   a.disabled=busy;
+   a.onchange=()=>{accountId=a.value;render();};
+  }
   const d=node('wcapDate');if(d)d.onchange=()=>{captureDate=d.value;if(ocrText)proposal=P.parse(ocrText,captureDate);render();};
   const f=node('wcapFile'),pick=node('wcapPick');
   if(pick)pick.onclick=()=>f.click();
@@ -209,6 +217,9 @@
   try{
    const data=collect(),{a,p,date,summary,rows,restricted}=data;
    let next={...p,positions:p.positions.map(x=>({...x})),catalog:(p.catalog||[]).map(x=>({...x}))};
+   // Only the very first import may establish the start date. Never shift existing entries.
+   if(!a.investments201)next.openingDate=date;
+   if(date<next.openingDate)throw Error('La capture précède la date de départ du compte. Vérifie la date ou utilise la reprise historique.');
    const reviews=[],seen=new Set(),applied=[];
    for(const row of rows){
     if(row.action==='skip'){if(row.name)reviews.push({name:row.name,status:'non modifié'});continue;}
@@ -264,7 +275,10 @@
     '<p>Référence courtier : <strong>'+money(summary.totalCents,a.currency)+'</strong></p>'+
     '<p>'+applied.length+' information(s) rapprochée(s). Les lignes absentes restent inchangées et aucune transaction fictive n’a été créée.</p>'+
     '<p class="wcap-warning">Le suivi reste à rapprocher : cette capture ne valide pas automatiquement le patrimoine net.</p>'+
-    '<button type="button" class="w201-btn primary" id="wcapOpenAccount">Voir le suivi du portefeuille</button></div>');
+    (next.openingCashConfirmed&&!missingPositions&&next.positions.length+next.operations.length>0&&
+     E.evaluate(next).performanceComplete?'<button type="button" class="w201-btn primary" id="wcapCheck">Vérifier et rapprocher</button>':'')+
+    '<button type="button" class="w201-btn" id="wcapOpenAccount">Voir le suivi du portefeuille</button></div>');
+   const check=node('wcapCheck');if(check)check.onclick=()=>root.TraceWealth201.open(a.id,'reconcile');
    const openAccount=node('wcapOpenAccount');if(openAccount)openAccount.onclick=()=>root.TraceWealth201.open(a.id);
    // Revoke only after the preview image has been detached from the sheet.
    cleanupImage();
@@ -273,10 +287,13 @@
    if(button){button.disabled=false;button.textContent='Enregistrer les données vérifiées';}
   }
  }
- function open(){
+ function open(id=''){
+  if(busy)return;
   if(!P||!E||!host()?.openSheet||!root.TraceWealth201?.load)throw Error('Module Patrimoine incomplet.');
   cleanupImage();notice='';ocrText='';proposal=null;captureDate=today();
-  const list=accounts();accountId=list[0]?.id||'';
+  const list=accounts();
+  if(id&&!list.some(a=>a.id===id))throw Error('Compte incompatible avec une capture.');
+  accountId=id||list[0]?.id||'';
   render();
  }
  return Object.freeze({open});

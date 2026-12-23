@@ -31,7 +31,7 @@ const server=http.createServer((req,res)=>{
      window.__SAVED_CAPTURE__=null;
      const account={id:'pea',owner:'la',name:'PEA de test',type:'PEA',currency:'EUR'};
      window.Trace201Host={
-      context(){return{active:true,viewer:'la',accounts:[account],operations:[]};},
+      context(){return{active:true,viewer:'la',accounts:[{...account,id:'other',name:'Autre PEA'},account],operations:[]};},
       openSheet(_title,html){document.querySelector('#sheetBody').innerHTML=html;},
       async save(id,portfolio){if(id!=='pea')throw Error('Unrelated account');
        window.TraceWealth201Engine.evaluate(portfolio);account.investments201=portfolio;
@@ -45,7 +45,7 @@ const server=http.createServer((req,res)=>{
      };
     </script>
     <script src="/trace-portfolio-capture-1.0.0.js"></script>
-    <script>window.TracePortfolioCapture.open();</script>
+    <script>window.TracePortfolioCapture.open('pea');</script>
     </body></html>`;
    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}).end(html);return;
   }
@@ -65,6 +65,9 @@ const server=http.createServer((req,res)=>{
     <style>.page[data-page=wealth]{display:block!important}body{margin:0}
      .app{min-height:0} .topbar{display:none}</style></head>
     <body><main class="app">${content}</main>
+    <div id="accountDialog"></div>
+    <script src="/trace-wealth-201-engine.js"></script>
+    <script src="/trace-wealth-201.js"></script>
     <script src="/__trace203_wealth_host.js"></script></body></html>`;
    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}).end(html);return;
   }
@@ -79,7 +82,7 @@ const server=http.createServer((req,res)=>{
    const render=source.slice(renderStart,renderEnd),router=source.slice(routerStart,routerEnd);
    const code=`'use strict';
     const me='la',wealthScope='mine';
-    const state={investmentAccounts:[
+    const state={household:{},investmentAccounts:[
      {id:'pea',owner:'la',type:'PEA',name:'PEA de démonstration',currency:'EUR'},
      {id:'celi1',owner:'la',type:'CELI',name:'CELI ET1',currency:'CAD',savingsTracking:'linked'},
      {id:'celi2',owner:'la',type:'CELI',name:'CELI ET2',currency:'CAD',savingsTracking:'linked'}
@@ -105,13 +108,17 @@ const server=http.createServer((req,res)=>{
     window.TraceInternational={currency:a=>a.currency,fxValue:(value)=>value,
       money:(value,currency)=>nativeMoney(value,currency)};
     window.TraceInsights={renderWealth:()=>{}};
-    window.TraceWealth201={dashboardSummary:()=>({portfolios:1,positions:0,verified:0}),
-      portfolioOverview:()=>({complete:false,totalCadCents:null}),
-      open:id=>{document.body.dataset.opened=id||'home';}};
-    function openSheet(title){document.body.dataset.opened=title;}
+    const localDateISO=()=>'2026-11-08',internationalPreviewMode=()=>false;
+    function openSheet(title,h){document.querySelector('#accountDialog').innerHTML=h;}
+    function closeSheet(){openSheet('','');}
     function openInvestmentAccountAdd(){document.body.dataset.opened='add';}
-    function openAccountSettings(){document.body.dataset.opened='cash';}
-    function openInvestmentAccount(account){document.body.dataset.opened='legacy-'+account.id;}
+    function openTraceAccountDetail(id){document.body.dataset.opened='bank-'+id;}
+    function editSavingsReference(a){document.body.dataset.opened='edit-'+a.id;}
+    function openInvestmentAccount(account){document.body.dataset.opened=account.id;
+      if(account.type==='PEA')window.TraceWealth201.open(account.id);}
+    window.TracePortfolioCapture={open:id=>{document.body.dataset.opened='capture-'+id;}};
+    window.TraceWealth201.connect({context:()=>({viewer:me,active:true,accounts:state.investmentAccounts,operations:[]}),
+      openSheet,close:closeSheet,save(){throw Error('Unexpected save');}});
     ${render}
     ${router}
     renderWealth();
@@ -161,7 +168,7 @@ const server=http.createServer((req,res)=>{
     <button type="button" id="wealthLiquidityCard">Comptes bancaires</button>
     <div id="result" role="status"></div></div>
     <script>
-      const state={investmentAccounts:[{id:'pea',name:'PEA de test',type:'PEA',owner:'la'}],investmentOperations:[]};
+      const state={household:{},investmentAccounts:[{id:'pea',name:'PEA de test',type:'PEA',owner:'la'}],investmentOperations:[]};
       function report(kind,id=''){document.querySelector('#result').textContent=kind+':'+id;}
       window.TraceWealth201={open:id=>report('tracking',id)};
       function openSheet(title){report('sheet',title);}
@@ -293,12 +300,12 @@ async function boardQA(page,label){
  await page.evaluate(markup=>{
   document.body.innerHTML='<main id="lab-stage" style="padding:15px">'+markup+'</main><div id="controls"></div>';
   document.querySelector('.page').classList.add('active');
-  document.querySelectorAll('.trace203-wealth-nav,.trace-wealth-section,.trace-wealth-net-section,.trace203-wealth-analysis-head,#wealthChart').forEach(x=>x.style.display='none');
+
   document.querySelector('#wealthReviewAction').hidden=true;
   document.querySelectorAll('#wealthScope button').forEach(el=>el.classList.toggle('active',el.dataset.scope==='couple'));
   document.querySelector('#wealthNetState').textContent='À jour';
   const ports=['PEA','PEA','REER','Assurance-vie','Prêt immobilier','Résidence principale'].map((type,i)=>({
-   a:{name:'Compte '+i,id:String(i),type,productKind:i===4?'debt':i===5?'property':null,owner:i%2?'partner':'la',currency:'CAD'},
+   a:{name:'Compte '+i,id:String(i),productLabel:type,type:i>=4?'Placement sur relevé':type,productKind:i===4?'debt':i===5?'property':null,owner:i%2?'partner':'la',currency:'CAD'},
    p:{netReady:true,cad:[8000,4000,9500,12000,-63000,84000][i]}}));
   const settings={points:[{date:'2023-02-01',cad:2700000,la:1800000,partner:900000,rate:1.48},
     {date:'2023-07-01',cad:3300000,la:2000000,partner:1300000,rate:1.46},
@@ -334,6 +341,13 @@ async function boardQA(page,label){
  await page.locator('[data-action="history"]').tap();
  await page.locator('#patSavePoint').tap();
  await assertLayout(page,label,'dashboard-targets');
+ await page.locator('[data-action="manual"]').tap();
+ assert.equal(await page.locator('[data-open-row]').count(),4,'include my bank and three holdings, never partner accounts');
+ await page.locator('[data-open-row]').filter({hasText:'Compte 4'}).tap();
+ assert.ok(await page.locator('#w201-form[data-kind="statement"]').isVisible());
+ assert.equal(await page.locator('input[name="net"]').count(),0);
+ await page.locator('[data-action="balance"]').tap();
+ assert.match(await page.locator('#w201-root').innerText(),/Bilan des placements/);
 }
 async function run(){
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -465,38 +479,42 @@ async function run(){
     // Real Patrimoine HTML, stylesheet and renderWealth(), with fictional
     // accounts and real delegated touch routing — no Supabase or bank access.
     await page.goto(origin+'/__trace203_wealth_layout.html',{waitUntil:'load'});
-    assert.equal(await page.locator('#wealthQuickInvestments').innerText(),'1 compte');
-    assert.equal(await page.locator('#wealthQuickSavings').innerText(),'2 comptes');
-    assert.equal(await page.locator('#wealthQuickCash').innerText(),'1 compte');
+    const tile=name=>page.locator('.pat-grid button').filter({hasText:name});
+    const action=name=>page.locator('[data-action="'+name+'"]');
+    const opened=()=>page.evaluate(()=>document.body.dataset.opened);
+    assert.equal(await page.locator('.pat-grid button').count(),3);
+    assert.equal(await page.locator('.trace203-wealth-nav,#assetGrid,#wealthInvestmentsGrid,#wealthChart').count(),0);
+    assert.match(await tile('CELI').innerText(),/2 comptes/);
     assert.equal(await page.locator('#wealthTotal').innerText(),'—');
     assert.equal(await page.locator('#wealthNetState').innerText(),'À vérifier');
     assert.ok(await page.locator('#wealthReviewAction').isVisible());
-    assert.equal(await page.locator('#trace202Explore').count(),0);
-    assert.match(await page.locator('[data-inv-account="pea"]').innerText(),/À initialiser/);
-    const beforeLayout=await page.evaluate(()=>({
-     viewport:innerWidth,documentWidth:document.documentElement.scrollWidth,
-     navWidth:document.querySelector('.trace203-wealth-nav').getBoundingClientRect().width,
-     order:[...document.querySelectorAll('#traceWealthInvestments,#traceWealthSavings,#traceWealthCash')]
-      .map(node=>node.id)
-    }));
-    assert.ok(beforeLayout.documentWidth<=beforeLayout.viewport+2,label+' redesigned Patrimoine overflow');
-    assert.deepEqual(beforeLayout.order,['traceWealthInvestments','traceWealthSavings','traceWealthCash']);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
     await saveImage(page,label,'patrimoine-redesign');
     await page.locator('#wealthReviewAction').tap();
-    assert.equal(await page.evaluate(()=>document.activeElement?.id),'traceWealthInvestments');
-    await page.locator('[data-wealth-jump="traceWealthSavings"]').tap();
-    assert.equal(await page.evaluate(()=>document.activeElement?.id),'traceWealthSavings');
-    await page.locator('[data-wealth-jump="traceWealthCash"]').tap();
-    assert.equal(await page.evaluate(()=>document.activeElement?.id),'traceWealthCash');
-    await page.locator('#trace201Entry').tap();
-    assert.equal(await page.evaluate(()=>document.body.dataset.opened),'home');
-    await page.locator('[data-inv-account="pea"]').tap();
-    assert.equal(await page.evaluate(()=>document.body.dataset.opened),'pea');
-    await page.locator('#wealthAddCard').tap();
-    assert.equal(await page.evaluate(()=>document.body.dataset.opened),'add');
+    assert.equal(await page.locator('[data-open-row]').count(),2);
+    await tile('CELI').tap();
+    await page.locator('[data-open-row]').filter({hasText:'CELI ET2'}).tap();
+    assert.equal(await opened(),'celi2');
+    await tile('Comptes courants').tap();
+    assert.equal(await opened(),'bank-bank');
+    await action('manual').tap();
+    await page.locator('[data-open-row]').filter({hasText:'CELI ET1'}).tap();
+    assert.equal(await opened(),'edit-celi1');
+    await action('manual').tap();
+    await page.locator('[data-open-row]').filter({hasText:'PEA'}).tap();
+    assert.ok(await page.locator('#w201-form[data-kind="cash"]').isVisible());
+    await action('capture').tap();
+    assert.equal(await opened(),'capture-');
+    await tile('PEA').tap();
+    assert.equal(await opened(),'pea');
+    await page.locator('[data-w201="capture"]').tap();
+    assert.equal(await opened(),'capture-pea');
+    await action('add').tap();
+    assert.equal(await opened(),'add');
     // Screenshot capture: offline review with fictional image and account (no OCR CDN).
     await page.goto(origin+'/__trace204_capture_import.html',{waitUntil:'load'});
     const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP8//8/AwMDEwMDAwMDAwAkBgMB/DXemwAAAABJRU5ErkJggg==','base64');
+    assert.equal(await page.locator('#wcapAccount').inputValue(),'pea');
     await page.locator('#wcapFile').setInputFiles({name:'fictional-pea.png',mimeType:'image/png',buffer:png});
     await page.locator('#wcapDate').fill('2026-11-08');
     await page.locator('#wcapText').fill(
