@@ -1438,7 +1438,7 @@ function openTraceAccountDetail(id,{householdView=false,onBack=null,fromWealth=f
  const baseline=fromWealth&&reconcile?I.exactMoney(reconcile.actualBalance):null;
  const balance=fromWealth?accountEstimate(a):null;
  const delta=baseline!==null&&Number.isFinite(balance)?(Math.round(balance*100)-Math.round(baseline*100))/100:null;
- const comparison=delta===null?'':'<div class="wd-bank-grid"><div><small>Dernier solde signé</small><b>'+
+ const comparison=delta===null?'':'<div class="wd-bank-grid"><div><small>Solde au rapprochement</small><b>'+
    esc(I.money(baseline,currency))+'</b></div><div><small>Variation du solde</small><b>'+
    (delta>0?'+':'')+esc(I.money(delta,currency))+'</b></div></div>'+
    (accountType(a)==='card'?'<p class="wd-info">Une dette est négative. Une variation positive réduit la dette ou augmente l’avoir.</p>':'');

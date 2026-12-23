@@ -274,6 +274,7 @@ async function journalQA(page,label){
  await act('cancel');await act('quote');
  await fill({date:'2024-11-02',price:'25',source:'Test'});await save();
  assert.match(await page.locator('.wd-card').first().innerText(),/7,50/);
+ await page.locator('.wd-fold summary').filter({hasText:'Classification et stratégie'}).tap();
  await act('strategy');await page.locator('[name="months"]').first().check();await save();
  await act('tab','positions');await act('tab','analysis');await page.selectOption('#wr-year','2024');
  await page.locator('summary').first().tap();
