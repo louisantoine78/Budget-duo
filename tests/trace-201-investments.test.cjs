@@ -67,14 +67,14 @@ test('same journal engine can reject overselling and insufficient cash without m
  assert.throws(()=>E.appendOperation(next,tooMany),/Vente supérieure/);
  assert.equal(JSON.stringify(p),initial);
 });
-test('version, assets, original wealth sections, live host bridge and conservative release scope',()=>{
+test('version, assets, consolidated wealth dashboard, live host bridge and conservative release scope',()=>{
  const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
  const main=fs.readFileSync(path.join(root,'v5-app-5.37.0.js'),'utf8');
  const version=JSON.parse(fs.readFileSync(path.join(root,'trace-version.json'),'utf8'));
- assert.equal(version.build,'5.37.21');
+ assert.equal(version.build,'5.37.22');
  assert.ok(version.release.includes('2.0.2'));
- assert.ok(main.includes("window.__TRACE_BUILD__='5.37.21'"));
- assert.match(html,/id="trace201Entry"/);
+ assert.ok(main.includes("window.__TRACE_BUILD__='5.37.22'"));
+ assert.match(html,/id="patOverview"/);
  assert.ok(html.includes('trace-wealth-201-engine.js?v=2.0.2'));
  assert.ok(html.includes('trace-wealth-201.js?v=2.0.2'));
  assert.ok(html.includes('trace-wealth-201.css?v=2.0.2'));
@@ -84,7 +84,7 @@ test('version, assets, original wealth sections, live host bridge and conservati
  assert.match(main,/const ops=state\.investmentOperations\.filter\(o=>o\.accountId===account\.id/);
  assert.doesNotMatch(main,/if\(account\.investments201\?\.schema===1&&account\.investments201\.status==='verified'\)/);
  assert.match(main,/function portfolioLedger\(account,override=null,removeId=null,cutoff=null\)/);
- for(const id of ['wealthTotal','wealthSavingsGrid','wealthInvestmentsGrid','assetGrid','wealthTrend'])
+ for(const id of ['wealthTotal','patUnit','patHistory','patOverview','wealthScope'])
   assert.match(html,new RegExp('id="'+id+'"'));
  for(const page of ['home','budget','activity','wealth'])
   assert.match(html,new RegExp('data-page="'+page+'"'));
@@ -271,14 +271,11 @@ test('new in-place Patrimoine summary never enters bank or portfolio total calcu
  const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
  const app=fs.readFileSync(path.join(root,'v5-app-5.37.0.js'),'utf8');
  const css=fs.readFileSync(path.join(root,'trace-wealth-201.css'),'utf8');
- assert.match(html,/<section class="trace-wealth-section" id="traceWealthInvestments" aria-label="Investissements"/);
- assert.match(html,/id="trace201WealthSummary"/);
- assert.match(html,/id="wealthInvestmentsGrid"/);
- assert.match(html,/id="trace201Entry"/);
- assert.match(css,/#trace201WealthSummary\.trace201-wealth-summary/);
+ assert.equal(html.split('id="patOverview"').length,2);
+ assert.ok(css.includes('.pat-grid'));
  const net=app.slice(app.indexOf('function renderWealth('),app.indexOf('function renderAll('));
- assert.match(net,/window\.TraceWealth201\?\.dashboardSummary\?\.\(\)/);
- assert.match(net,/investmentSummaryNode\.innerHTML/);
+ assert.ok(net.includes('window.TraceWealth201.paint({scopeId:sId,viewer:me,ports,'));
+ assert.ok(net.includes('total:netComplete?Math.round(total*100):null'));
  assert.match(net,/const investments=ports\.reduce/);
  assert.match(net,/total=bankCAD\+investments/);
  const totalCalculation=net.slice(0,net.indexOf('const savings=ports.filter('));
@@ -393,7 +390,7 @@ test('TRACE 2.0.2 displays a read-only Patrimoine gateway without inventing miss
  ])assert.ok(wealth.includes(needle),'Missing read-only Patrimoine guard: '+needle);
  assert.ok(app.includes("button.matches('#trace201Entry,#trace202Explore')"));
  assert.ok(app.includes('trace202BindWealthActions();'));
- assert.ok(index.includes('id="trace201WealthSummary"'));
+ assert.ok(index.includes('id="patOverview"'));
  assert.ok(css.includes('.trace202-wealth-panel'));
  assert.ok(css.includes('@media(max-width:370px)'));
  for(const forbidden of ['saveDocument(','removeDocument(','createClient(']){
@@ -406,14 +403,14 @@ test('TRACE 2.0.2 release stamp, runtime and investment assets remain aligned',(
  const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
  const app=fs.readFileSync(path.join(root,'v5-app-5.37.0.js'),'utf8');
  const ui=fs.readFileSync(path.join(root,'trace-wealth-201.js'),'utf8');
- assert.equal(version.build,'5.37.21');
+ assert.equal(version.build,'5.37.22');
  assert.ok(version.release.startsWith('TRACE 2.0.2'));
- assert.ok(app.includes("window.__TRACE_BUILD__='5.37.21';window.__TRACE_PUBLIC_RELEASE__='2.0.2';"));
- assert.ok(html.includes('<meta name="trace-build" content="5.37.21">'));
+ assert.ok(app.includes("window.__TRACE_BUILD__='5.37.22';window.__TRACE_PUBLIC_RELEASE__='2.0.2';"));
+ assert.ok(html.includes('<meta name="trace-build" content="5.37.22">'));
  for(const asset of ['trace-wealth-201.css','trace-wealth-201-engine.js','trace-wealth-201.js']){
-  assert.ok(html.includes(asset+'?v='+(asset==='trace-wealth-201.js'?'2.0.2.5':asset==='trace-wealth-201.css'?'2.0.2.8':'2.0.2.2')),'Missing cache-bust: '+asset);
+  assert.ok(html.includes(asset+'?v='+(asset==='trace-wealth-201.js'?'2.0.2.6':asset==='trace-wealth-201.css'?'2.0.2.9':'2.0.2.2')),'Missing cache-bust: '+asset);
  }
- assert.ok(html.includes('v5-app-5.37.0.js?v=5.37.21'));
+ assert.ok(html.includes('v5-app-5.37.0.js?v=5.37.22'));
  assert.ok(ui.includes("host.openSheet('Investissements · TRACE 2.0.2'"));
 });
 
@@ -487,12 +484,12 @@ test('CSP-safe production bridge connects real investment module without inline 
  assert.match(html,/Content-Security-Policy/);
  assert.match(html,/script-src 'self' https:\/\/cdn\.jsdelivr\.net/);
  assert.doesNotMatch(html,/script-src[^;"]*'unsafe-inline'/);
- assert.ok(html.includes('trace-wealth-201.js?v=2.0.2.5'));
+ assert.ok(html.includes('trace-wealth-201.js?v=2.0.2.6'));
  assert.ok(!html.includes('window.TraceWealth201?.connect(window.Trace201Host)'));
  assert.ok(js.includes('if(root.Trace201Host)api.connect(root.Trace201Host);'));
  assert.ok(app.includes('window.Trace201Host=Object.freeze({'));
- assert.ok(html.indexOf('src="v5-app-5.37.0.js?v=5.37.21"')<
-   html.indexOf('src="trace-wealth-201.js?v=2.0.2.5"'));
+ assert.ok(html.indexOf('src="v5-app-5.37.0.js?v=5.37.22"')<
+   html.indexOf('src="trace-wealth-201.js?v=2.0.2.6"'));
  assert.ok(!js.includes('createClient('));
  assert.ok(!js.includes('localStorage'));
 });
@@ -501,20 +498,21 @@ test('Patrimoine 2.0.2 premium reorganisation preserves counts, grouping and tru
  const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
  const app=fs.readFileSync(path.join(root,'v5-app-5.37.0.js'),'utf8');
  const css=fs.readFileSync(path.join(root,'trace-wealth-201.css'),'utf8');
- const i=html.indexOf('id="traceWealthInvestments"');
- const s=html.indexOf('id="traceWealthSavings"');
- const c=html.indexOf('id="traceWealthCash"');
- const nav=html.indexOf('class="trace203-wealth-nav"');
+ const ui=fs.readFileSync(path.join(root,'trace-wealth-201.js'),'utf8');
  const total=html.indexOf('id="wealthTotal"');
- assert.ok(total>=0&&nav>total&&i>nav&&s>i&&c>s,
-  'Estimated net value, shortcut navigation, Investments, Savings, Treasury must stay in that order');
- for(const id of ['traceWealthInvestments','traceWealthSavings','traceWealthCash']){
-  assert.match(html,new RegExp('data-wealth-jump="'+id+'"'));
-  assert.match(html,new RegExp('id="'+id+'" aria-label='));
+ assert.ok(total>0&&html.indexOf('id="patOverview"')>total);
+ for(const id of ['traceWealthInvestments','traceWealthSavings','traceWealthCash','wealthSavingsGrid','wealthInvestmentsGrid','assetGrid','wealthTrend','wealthChart','patOther','trace201Entry','trace201WealthSummary']){
+  assert.ok(!html.includes('id="'+id+'"'),'Duplicate widget found: '+id);
  }
- for(const id of ['wealthSavingsGrid','wealthInvestmentsGrid','assetGrid','wealthTrend','wealthAnalysis','addAsset','trace201Entry']){
-  assert.ok(html.includes('id="'+id+'"'),'Existing functionality was removed: '+id);
- }
+ assert.ok(!html.includes('trace203-wealth-nav'));
+ for(const action of ['manual','capture','add','history','balance','goals','project'])
+  assert.equal(ui.split('data-action="'+action+'"').length,2);
+ assert.ok(ui.includes('chooseRows(d,g.items,g.label)'));
+ assert.ok(ui.includes('d.openBank(row.a)'));
+ assert.ok(ui.includes('if(manual)enterRow(d,row)'));
+ assert.ok(ui.includes('items.filter(x=>x.a.owner===d.viewer)'));
+ assert.ok(ui.includes("if(action==='capture')return importCapture(a.id)"));
+ assert.ok(ui.includes('amountInput(captured)'));
  const wealth=app.slice(app.indexOf('function renderWealth(){'),app.indexOf('window.Trace201Host=Object.freeze('));
  assert.ok(wealth.includes('const investments=ports.reduce'));
  assert.ok(wealth.includes('total=bankCAD+investments'));
@@ -526,10 +524,10 @@ test('Patrimoine 2.0.2 premium reorganisation preserves counts, grouping and tru
  assert.ok(html.includes('id="wealthReviewAction"'));
  assert.ok(wealth.includes('reviewAction.hidden=netComplete'));
  assert.ok(wealth.includes("$('#wealthTotal').textContent=netComplete?money(total):'—'"));
- assert.ok(css.includes('.trace204-invest-overview'));
- assert.ok(app.includes("button.matches('[data-wealth-jump]')"));
- assert.ok(css.includes('.trace203-wealth-nav'));
- assert.ok(css.includes('scroll-margin-top:'));
+ assert.ok(css.includes('.pat-entry'));
+ assert.ok(wealth.includes("review.hidden=netComplete"));
+ assert.ok(wealth.includes("openBank:a=>openTraceAccountDetail(a.id"));
+ assert.ok(wealth.includes('updateSegments();return;'));
  for(const dangerous of ['saveDocument(','removeDocument(','createClient(']){
   assert.ok(!wealth.includes(dangerous),'Read-only overview should not write finance data');
  }

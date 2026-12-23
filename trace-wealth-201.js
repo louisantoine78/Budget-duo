@@ -94,7 +94,7 @@
    '<p class="w201-fine">Ces montants proviennent du relevé de l’assureur, pas de cotations en direct. Les performances et les détails des fonds ne sont pas déduits automatiquement.</p>';
   if(owned&&!isLegacy(a)&&!saving)html+='<div class="w201-actionbar">'+btn(data.ready?'Actualiser la valorisation':'Renseigner mes supports','insurance','','primary')+'</div>';
   else if(isLegacy(a))html+='<p class="w201-warning">Un journal historique existe. Aucun solde ne sera ajouté deux fois.</p>';
-  html+='<div class="w201-footer">'+btn('‹ Mes portefeuilles','home','','link')+'</div>';
+  html+=accountFooter(a);
   return html;
  }
  function renderInsuranceForm(){
@@ -323,7 +323,7 @@
    (edit?btn('Ajouter un relevé','statement','','primary'):'')+
    '<div class="w201-history">'+p.snapshots.slice().reverse().map(x=>'<div><span>'+e(x.date)+'</span><strong>'+
     money(x.valueCents)+'</strong><small>'+(nonFinancial(a)?'':'Net versé '+money(x.netCents)+' · ')+e(x.source)+'</small>'+
-    (edit?btn('Corriger','statement',x.date,'link'):'')+'</div>').join('')+'</div>'+btn('‹ Mes portefeuilles','home','','link');
+    (edit?btn('Corriger','statement',x.date,'link'):'')+'</div>').join('')+'</div>'+accountFooter(a);
  }
  function statementForm(p){
   const a=pick(),r=p.snapshots.find(x=>x.date===selected);
@@ -435,6 +435,7 @@
   let html='<div class="w201-kicker">PATRIMOINE · '+(c.scope==='couple'?'COUPLE':'MOI')+'</div>'+
    '<h2 class="w201-headline">Bilan des placements</h2><section class="wr-report">'+yearPicker(oldest)+
    '<p>Au '+e(cutOff().split('-').reverse().join('/'))+' · épargne comprise, hors biens, comptes courants et dettes. Les valeurs en préparation restent indicatives. Le patrimoine net conserve ses contrôles.</p>';
+  if(host.analysis)html+=btn('Analyse du patrimoine en CAD','analysis-cad','','link');
   if(!rows.length)html+='<div class="w201-empty">Ajoute un compte dans Patrimoine pour commencer.</div>';
   for(const cur of new Set(rows.map(x=>x.a.currency))){
    const group=rows.filter(x=>x.a.currency===cur),money=n=>fmt(n,cur);
@@ -472,7 +473,7 @@
    }
    html+='</div>';
   }
-  return html+'<p>Les devises restent séparées. Un solde d’épargne seul ne permet pas de déduire les versements historiques.</p></section>'+btn('‹ Mes portefeuilles','home','','link');
+  return html+'<p>Les devises restent séparées. Un solde d’épargne seul ne permet pas de déduire les versements historiques.</p></section>'+(host.close?btn('‹ Patrimoine','back-board','','link'):btn('‹ Mes portefeuilles','home','','link'));
  }
  function renderHome(){
   const overview=portfolioOverview(),data=overview.records;
@@ -557,7 +558,7 @@
   if(isStatement(pick()))return statementView();
   if(pick().type==='Assurance-vie')return renderInsuranceAccount();
   const a=pick(),p=load(a),v=E.evaluate(p),legacy=isLegacy(a),owned=own(a);
-  let html='<div class="w201-kicker">PATRIMOINE · '+e(a.type)+' · '+e(p.currency)+'</div>'+
+  let html='<div class="w201-kicker">PATRIMOINE · '+e(a.productLabel||a.type)+' · '+e(p.currency)+'</div>'+
    '<h2 class="w201-headline">'+e(a.name||p.name)+'</h2>'+
    '<div class="w201-hero"><small>Valeur du suivi</small><strong>'+
     (v.valueCents===null||!p.openingCashConfirmed?'À compléter':fmt(v.valueCents,p.currency))+
@@ -566,15 +567,19 @@
     'Suivi en préparation · non intégré au patrimoine net')+'</span></div>'+
    (legacy?'<p class="w201-warning">Des mouvements existent déjà dans ce compte. Pour éviter les doublons, utilise le journal historique TRACE ; la reprise avancée reste en lecture seule.</p>':
     '<p class="w201-note">Les comptes bancaires, budgets et autres éléments du Patrimoine ne sont pas modifiés. Les cours manuels ne sont pas des cours en direct.</p>')+
-   (p.brokerCapture?'<section class="wcap-capture-note"><strong>Dernière capture vérifiée manuellement · '+e(p.brokerCapture.date)+'</strong>'+
+   (p.brokerCapture&&screen==='positions'?'<section class="wcap-capture-note"><strong>Dernière capture vérifiée manuellement · '+e(p.brokerCapture.date)+'</strong>'+
     '<span>Référence courtier : '+e(fmt(p.brokerCapture.totalCents,p.currency))+' · Espèces lues : '+
      e(fmt(p.brokerCapture.cashCents,p.currency))+'</span>'+
     '<small>Capture'+(p.brokerCapture.partial?' partielle':'')+' : '+(p.brokerCapture.rows?.length||0)+
-     ' ligne(s) conservée(s) · rapprochement encore nécessaire, sans création de transactions.</small></section>':'')+
+     ' ligne(s) conservée(s)'+(p.status==='verified'?'':' · rapprochement nécessaire')+'</small></section>':'')+
    '<div class="w201-tabs" role="group" aria-label="Détails des investissements">'+
    [['positions','Positions'],['operations','Opérations'],['analysis','Analyses']].map(([id,name])=>
     '<button type="button" data-w201="tab" data-id="'+id+'" aria-pressed="'+(screen===id)+'">'+name+'</button>').join('')+'</div>';
   const edit=owned&&!legacy&&!saving;
+  if(edit&&screen==='positions'){
+   html+='<div class="w201-actionbar">'+btn('Importer une capture','capture','','soft')+
+    (p.openingCashConfirmed&&p.status!=='verified'&&(p.positions.length||p.operations.length)?btn('Rapprocher','reconcile','','primary'):'')+'</div>';
+  }
   if(!legacy&&edit&&!p.openingCashConfirmed)html+='<div class="wr-block"><h3>Par où commencer ?</h3><p>Choisis la date de départ et les espèces disponibles. Pour saisir tout ton historique, commence à zéro avant le premier versement. Si tu reprends un relevé, ajoute uniquement les positions déjà détenues à cette date.</p>'+btn('Définir le point de départ','cash','','primary')+'</div>';
   if(screen==='operations'){
    html+=edit&&p.openingCashConfirmed?'<div class="w201-actionbar">'+btn('+ Opération','new-operation','','primary')+'</div>':'';
@@ -637,14 +642,15 @@
       e(allocation.reason)+'. Aucune pondération fictive n’est affichée.</div>';
    if(edit)html+='<div class="w201-actionbar">'+btn('Enregistrer une valorisation','snapshot','','soft')+'</div>';
   }else{
-   html+=edit?'<div class="w201-actionbar">'+(p.openingCashConfirmed?btn('+ Opération','new-operation','','primary'):'')+btn('+ Position initiale','new-position','','soft')+
-    (p.openingCashConfirmed?btn('Espèces initiales','cash','','soft'):'')+'</div>':'';
+   html+=edit?'<div class="w201-actionbar">'+(p.openingCashConfirmed?btn('+ Opération','new-operation','','primary'):'')+
+    btn('+ Position initiale','new-position','','soft')+'</div>':'';
    if(legacy){
     html+='<div class="w201-empty">Ce compte comporte des opérations dans l’ancien journal. Le suivi détaillé préserve cet historique, sans le dupliquer.</div>';
    }else{
     const rows=v.positions.filter(x=>filter==='all'||x.assetType===filter);
     if(v.positions.length>3)html+='<div class="w201-filters">'+[['all','Tous'],['Action','Actions'],['ETF','ETF'],['Fonds','Fonds']].map(([id,t])=>
      btn(t,'filter',id,filter===id?'selected':'')).join('')+'</div>';
+    if(edit&&v.positions.length)html+=btn('Cours automatiques','prices','','link');
     html+=rows.length?'<div class="w201-list">'+rows.map(x=>
      '<button type="button" class="w201-position" data-w201="position" data-id="'+e(x.id)+'">'+
      '<span><b>'+positionLabel(x)+'</b><small>'+qstr(x.quantityMicro)+' titre(s) · '+
@@ -655,7 +661,7 @@
      '<div class="w201-empty">Aucun titre détenu. Ajoute une position de départ ou saisis un versement et un achat dans Opérations.</div>';
    }
   }
-  html+='<div class="w201-footer">'+btn('‹ Mes portefeuilles','home','','link')+'</div>';
+  html+=accountFooter(a);
   return html;
  }
  function renderPosition(){
@@ -779,10 +785,14 @@
     fld('Valeur totale du relevé ('+p.currency+')','value','','text','inputmode="decimal"')+
     fld('Source / référence du relevé','source','','text','maxlength="100"');
   }else if(k==='reconcile'){
+   const cap=p.brokerCapture,ref=p.status!=='verified'&&cap&&cap.currency===p.currency&&within(cap.date,p.openingDate)&&
+    !p.operations.some(o=>o.date>cap.date)?cap:null;
+   const captured=ref?.totalCents??(Number.isSafeInteger(ref?.cashCents)&&Number.isSafeInteger(ref?.securitiesCents)?ref.cashCents+ref.securitiesCents:null);
    content=formHead('Rapprocher au relevé','Cette étape contrôle la valeur totale du portefeuille. Les informations doivent venir du courtier.')+
-    fld('Date du relevé','date',date,'date','required')+
-    fld('Valeur totale du relevé ('+p.currency+')','value','','text','required inputmode="decimal"')+
-    fld('Référence du relevé','source','','text','required maxlength="100"')+
+    (ref?'<p>Informations reprises de la capture'+(ref.partial?' partielle':'')+'. Vérifie-les avant de confirmer.</p>':'')+
+    fld('Date du relevé','date',ref?.date||date,'date','required')+
+    fld('Valeur totale du relevé ('+p.currency+')','value',amountInput(captured),'text','required inputmode="decimal"')+
+    fld('Référence du relevé','source',ref?'Capture du '+ref.date:'','text','required maxlength="100"')+
     '<label class="w201-confirm"><input name="approved" type="checkbox" required> J’ai comparé les espèces, les positions et les cours avec mon relevé courtier.</label>'+
     '<p class="w201-fine">Si un écart existe ou si un cours manque, l’activation reste bloquée.</p>';
   }
@@ -1034,6 +1044,9 @@
  function handle(action,id){
   error='';
   if(action==='balance'){screen='balance';year=thisYear();draw();return;}
+  if(action==='back-board'){host.close?.();return;}
+  if(action==='analysis-cad'){host.analysis?.();return;}
+  if(action==='manage'){if(own(pick()))host.manage?.(accountId);return;}
   if(action==='home'){screen='home';accountId='';selected='';draw();return;}
   if(action==='account'){filter='all';accountId=id||accountId;screen='positions';selected='';draw();return;}
   if(action==='tab'){screen=id;selected='';draw();return;}
@@ -1044,6 +1057,8 @@
   if(action==='cancel'){screen=['form-past','form-integrate'].includes(screen)?'past':screen==='form-operation'?'operations':selected&&screen!=='form-statement'?'position':'positions';draw();return;}
   const p=load(pick()),a=pick();
   if(!own(a)||isLegacy(a))return showError(Error('Compte en consultation seule.'));
+  if(action==='capture')return importCapture(a.id);
+  if(action==='prices')return priceDialog();
   if(['past','past-add','past-edit','past-check'].includes(action)){
    selected=action==='past-edit'?'edit:'+id:'';
    screen=action==='past'?'past':action==='past-check'?'form-integrate':'form-past';draw();return;
@@ -1063,18 +1078,24 @@
    screen='form-operation';draw();return;
   }
  }
- function open(id=''){
+ function open(id='',entry=''){
   year=thisYear();
   const list=accounts();
   if(id&&list.some(a=>a.id===id)){accountId=id;screen='positions';}
   else{accountId='';screen='home';}
-  selected='';error='';filter='all';chartPeriod='all';draw();
+  selected='';error='';filter='all';chartPeriod='all';
+  if(accountId&&['cash','new-operation','statement','insurance','reconcile'].includes(entry)&&own(pick())&&!isLegacy(pick())){
+   handle(entry,'');return;
+  }
+  draw();
  }
  function connect(h){if(!h||typeof h.context!=='function'||typeof h.save!=='function'||typeof h.openSheet!=='function')throw Error('Hôte TRACE 2.0.2 incomplet');host=h;return true;}
  // All inputs are scoped by the host. Display currency never changes ledger units.
  let unit='CAD',range='all',showPartner=false;
  const patColors=['#217963','#cb8546','#5074ac','#8874b3','#b55863','#568b99'];
  const shapes={
+  capture:'M3 5h18v15H3zM6 17l4-5 3 3 3-4 5 6M8 9h1v1H8z',
+  pen:'M4 20l5-1L21 7l-4-4L5 15zM14 6l4 4M13 20h8',
   bank:'M3 9h18L12 3 3 9Zm2 3v6m5-6v6m4-6v6m5-6v6M3 21h18',
   stocks:'M3 18l6-7 4 3 8-10m-6 0h6v6M3 21h18',
   debt:'M4 6l6 6 4-3 7 9m0-6v6h-6',
@@ -1095,7 +1116,7 @@
  }
  function boardRows(d){
   const rows=d.ports.map(({a,p})=>({
-   a,label:a.productLabel||a.type||'Placement',value:p.netReady&&Number.isFinite(p.cad)?Math.round(p.cad*100):null,
+   a,legacy:d.legacyIds?.has(a.id)===true,label:a.productLabel||a.type||'Placement',value:p.netReady&&Number.isFinite(p.cad)?Math.round(p.cad*100):null,
    icon:a.productKind==='debt'?'debt':a.productKind==='property'?'house':a.savingsTracking==='linked'?'savings':
     a.type==='Crypto'?'crypto':a.type==='Assurance-vie'?'safe':'stocks'
   }));
@@ -1233,6 +1254,52 @@
   const button=document.querySelector('#patSavePoint');
   if(button)button.onclick=()=>commitBoard(d,button,old=>({...old,points:[...(old.points||[]).filter(x=>x.date!==d.day),point].sort((x,y)=>x.date.localeCompare(y.date))}));
  }
+ // All entry points address the same account. Only the existing editors write data.
+ function entryKind(row){
+  const a=row.a;
+  if(row.bank)return ['bank',row.icon==='debt'?'Rapprocher la carte':'Rapprocher le solde'];
+  if(a.savingsTracking==='linked')return ['savings','Solde de référence'];
+  if(row.legacy||['CELI','Épargne','Livret','Savings'].includes(a.type))return ['legacy','Ajouter une opération'];
+  if(isStatement(a))return ['statement',a.productKind==='debt'?'Capital restant dû':a.productKind==='property'?'Estimer le bien':'Actualiser le relevé'];
+  if(a.type==='Assurance-vie')return ['insurance','Fonds en euros et unités de compte'];
+  return a.investments201?.openingCashConfirmed?['new-operation','Achat, vente, versement, dividende…']:['cash','Date de départ et espèces'];
+ }
+ function enterRow(d,row){
+  const a=row.a;
+  if(!a||a.owner!==d.viewer||a.archived)return;
+  const [kind]=entryKind(row);
+  if(kind==='bank')return d.enterBank(a);
+  if(kind==='savings')return d.enterSavings(a);
+  if(kind==='legacy')return d.enterLegacy(a);
+  open(a.id,kind);
+ }
+ function chooseRows(d,items,title,manual=false){
+  const list=manual?items.filter(x=>x.a.owner===d.viewer):items;
+  const empty=manual?'Ajoute un compte à ton nom pour commencer.':'Vérifie le solde des cartes dans tes comptes bancaires.';
+  const lines=list.map((row,i)=>{
+   const a=row.a,amount=convert(row.value,unit,boardFx(d));
+   const subtitle=manual?entryKind(row)[1]:(a.owner===d.viewer?'Moi':'Partenaire')+' · '+row.label;
+   return '<button type="button" class="pat-choice" data-open-row="'+i+'"><i>'+patIcon(row.icon)+'</i>'+
+    '<span><b>'+e(a.name||row.label)+'</b><small>'+e(subtitle)+' · '+e(a.currency||'CAD')+'</small></span>'+
+    (manual?'':'<strong>'+(row.value===null?'À vérifier':short(amount,unit))+'</strong>')+'<em aria-hidden="true">›</em></button>';
+  }).join('');
+  patDialog(title,(lines||'<p>'+empty+'</p>')+(manual?'<button type="button" id="patNew" class="w201-btn soft">+ Ajouter un compte</button>':''));
+  document.querySelectorAll('[data-open-row]').forEach(el=>el.onclick=()=>{
+   const row=list[Number(el.dataset.openRow)];
+   if(manual)enterRow(d,row);else if(row.bank)d.openBank(row.a);else d.openAccount(row.a);
+  });
+  const add=document.getElementById('patNew');if(add)add.onclick=d.add;
+ }
+ function importCapture(id=''){
+  try{
+   if(!root.TracePortfolioCapture?.open)throw Error('Indisponible');
+   root.TracePortfolioCapture.open(id);
+  }catch{patDialog('Capture indisponible','<p>Actualise TRACE et vérifie que le portefeuille est toujours disponible.</p>');}
+ }
+ function accountFooter(a){
+  return '<div class="w201-footer">'+(host.close?btn('‹ Patrimoine','back-board','','link'):btn('‹ Mes portefeuilles','home','','link'))+
+   (own(a)&&host.manage?btn('Gérer le compte','manage','','link'):'')+'</div>';
+ }
  function paint(d){
   const find=id=>document.getElementById(id),box=find('patOverview');
   if(!box)return;
@@ -1255,8 +1322,14 @@
   const hist=find('patHistory');hist.innerHTML=plotHistory(d,rows);
   hist.onclick=ev=>{if(ev.target.dataset.range){range=ev.target.dataset.range;paint(d);}
    else if(ev.target.id==='patCompare'){showPartner=!showPartner;paint(d);}};
+  const review=find('wealthReviewAction');
+  if(review)review.onclick=()=>chooseRows(d,rows.filter(x=>x.value===null),'Comptes à vérifier');
   const goals=goalsView(d,rows);
-  box.innerHTML='<div class="pat-between pat-title"><h2>Par type de compte</h2><button data-action="add">+ Ajouter</button></div>'+
+  box.innerHTML='<div class="pat-entry" role="group" aria-label="Mettre à jour mon patrimoine">'+
+   '<button type="button" data-action="capture">'+patIcon('capture')+'Importer une capture</button>'+
+   '<button type="button" data-action="manual">'+patIcon('pen')+'Saisir</button></div>'+
+   '<div class="pat-between pat-title"><h2>'+(d.scopeId==='couple'?'Nos comptes':'Mes comptes')+'</h2><button data-action="add">+ Compte</button></div>'+
+   (!rows.length?'<p class="pat-invite-empty">Commence par ajouter un placement, un livret, un bien ou un emprunt.</p>':'')+
    (full&&valid?allocation(groups,gross):'')+
    '<div class="pat-grid">'+groups.map((g,i)=>{
     const percent=full&&gross>0&&g.sum>0?Math.round(100*g.sum/gross):null;
@@ -1266,8 +1339,8 @@
      '<small>'+g.items.length+(g.items.length>1?' comptes':' compte')+'</small></button>';
    }).join('')+'</div>'+
    (full&&gross>0?'<small>Poids des catégories positives, hors dettes.</small>':'')+
-   '<div class="pat-tools"><button data-action="history">Historique</button><button data-action="goals">Objectifs</button><button data-action="project">Projection</button></div>'+
-   goals+'<div class="pat-tools"><button data-action="capture">Importer une capture</button><button data-action="prices">Cours automatiques</button></div>';
+   '<div class="pat-tools"><button data-action="balance">Bilan annuel</button><button data-action="history">Historique</button>'+
+   '<button data-action="goals">Objectifs</button><button data-action="project">Projection</button></div>'+goals;
   box.onclick=ev=>{
    const b=ev.target.closest('button');if(!b)return;
    const action=b.dataset.action;
@@ -1275,16 +1348,14 @@
    if(action==='history')return historyDialog(d,rows);
    if(action==='goals')return goalDialog(d);
    if(action==='project')return projectDialog(d,rows);
-   if(action==='prices')return priceDialog();
-   if(action==='capture')return root.TracePortfolioCapture?.open();
+   if(action==='balance')return openBalance();
+   if(action==='capture')return importCapture();
+   if(action==='manual')return chooseRows(d,rows,'Saisir des données',true);
    const g=groups[Number(b.dataset.group)];if(!g)return;
-   if(g.items.length===1)return g.items[0].bank?d.openBank():d.openAccount(g.items[0].a);
-   patDialog(g.label,g.items.map(({a,value},i)=>'<button class="w201-account" data-open-row="'+i+'"><span class="w201-account-name"><strong>'+
-    e(a.name||g.label)+'</strong><small>'+(a.owner===d.viewer?'Moi':'Partenaire')+' · '+e(a.currency||'CAD')+'</small></span>'+
-    '<b>'+cash(value)+' ›</b></button>').join(''));
-   document.querySelectorAll('[data-open-row]').forEach(el=>el.onclick=()=>{
-    const row=g.items[Number(el.dataset.openRow)];row.bank?d.openBank():d.openAccount(row.a);
-   });
+   if(g.items.length===1){
+    const row=g.items[0];return row.bank?d.openBank(row.a):d.openAccount(row.a);
+   }
+   chooseRows(d,g.items,g.label);
   };
  }
  // Key lives only in this page. No broker tokens, balances or quantities leave TRACE.

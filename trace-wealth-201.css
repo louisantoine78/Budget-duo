@@ -587,3 +587,26 @@
  .pat-grid button,.pat-curve{animation:patAppear .28s ease both}
  @keyframes patAppear{from{opacity:.45;transform:translateY(3px)}to{opacity:1;transform:none}}
 }
+
+/* A single entry row, directly above the counters. */
+.pat-entry{display:grid;grid-template-columns:minmax(0,1.58fr) minmax(0,1fr);gap:9px;margin:0 0 20px}
+.pat-entry button{display:flex;align-items:center;justify-content:center;gap:7px;min-height:48px;
+ font-size:13px;font-weight:710;letter-spacing:-.02em;padding:8px 4px;line-height:1.24;border:1px solid #bdd5c8;
+ background:#fffefa;color:#15563f;border-radius:15px}
+.pat-entry button:first-child{background:#17614d;color:white;border-color:#17614d}
+.pat-entry svg{flex:none}
+.pat-invite-empty{font-size:13px;line-height:1.5;color:#47675e}
+.pat-dialog .pat-choice{display:flex;gap:10px;width:100%;align-items:center;text-align:left;background:#fffefa;
+ border:1px solid #dfe9e0;border-radius:15px;padding:13px 10px;margin-bottom:8px;font:inherit;color:#183e35}
+.pat-choice i{width:33px;height:33px;display:grid;place-items:center;background:#e6f4ea;border-radius:11px;color:#206749;flex:none}
+.pat-choice span{min-width:0;flex:1;font-size:14px;overflow-wrap:anywhere}
+.pat-choice small{display:block;color:#56746a;font-size:12px;margin-top:4px;line-height:1.4}
+.pat-choice strong{max-width:38%;overflow-wrap:anywhere;font-size:14px}
+.pat-choice em{font-size:20px;font-style:normal;color:#4d7864}
+#patOverview .pat-tools{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+#patOverview .pat-tools button{min-height:44px;font-size:12px;line-height:1.2;padding:6px 2px;background:#edf3ec;border:none}
+.w201-footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap}
+@media(max-width:359px){
+ #patOverview .pat-tools{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .pat-entry button{font-size:12px;gap:4px}
+}

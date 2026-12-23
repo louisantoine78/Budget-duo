@@ -1,4 +1,4 @@
-(()=>{'use strict';window.__TRACE_BUILD__='5.37.21';window.__TRACE_PUBLIC_RELEASE__='2.0.2';
+(()=>{'use strict';window.__TRACE_BUILD__='5.37.22';window.__TRACE_PUBLIC_RELEASE__='2.0.2';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const now=new Date(),CM=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`;
 const money=v=>new Intl.NumberFormat('fr-CA',{style:'currency',currency:'CAD',maximumFractionDigits:0}).format(Number(v||0));
@@ -1400,7 +1400,7 @@ function traceAccountBankProofNotice(account,lastReconciliationDate=null){
   '<small>Consultation uniquement · aucun montant, taux, rapprochement ou budget modifié. '+
   'Touche une ligne bancaire pour ouvrir Activité au bon mois. Les mouvements de placement se vérifient dans Patrimoine.</small></section>';
 }
-function openTraceAccountDetail(id,{householdView=false,onBack=null}={}){
+function openTraceAccountDetail(id,{householdView=false,onBack=null,fromWealth=false}={}){
  const a=state.accounts.find(x=>x.id===id&&['la','partner'].includes(x.owner)&&
   ['checking','card'].includes(accountType(x))&&
   (householdView||homeScope==='couple'||x.owner===me));
@@ -1433,6 +1433,7 @@ function openTraceAccountDetail(id,{householdView=false,onBack=null}={}){
   '<div class="trace-account-detail-hero"><span class="trace-account-detail-kicker">'+
   esc(traceAccountTitle(a))+' · '+esc(currency)+' · '+esc(a.country||'Pays à définir')+(a.archived?' · Archivé':'')+'</span>'+
   '<strong>'+esc(traceAccountNative(a))+'</strong><small>'+traceAccountCAD(a)+'</small></div>'+
+  (fromWealth&&a.owner===me?'<button type="button" class="primary full" id="patBankValue">Rapprocher le solde</button>':'')+
   '<div class="trace-account-detail-section-title">Informations du compte</div>'+
   '<div class="trace-account-detail-info">'+
   '<div><span>Compte</span><b>'+esc(shortAccountLabel(a))+'</b></div>'+
@@ -1455,12 +1456,16 @@ function openTraceAccountDetail(id,{householdView=false,onBack=null}={}){
   '<div class="trace-account-detail-actions"><button type="button" class="primary full" id="traceAccountAllTx">Voir toutes les opérations</button>'+
   '<button type="button" class="secondary full" id="traceAccountDetailBack">Retour aux comptes</button></div>');
  bindTraceDeferredPurchaseForm(a);
+ if(fromWealth){
+  $('#traceAccountDetailBack').textContent='Retour au patrimoine';
+  if(a.owner===me)$('#patBankValue').onclick=()=>openSingleReconcile(id,()=>openTraceAccountDetail(id,{householdView,onBack,fromWealth}));
+ }
  $$('[data-trace-bank-proof-open]').forEach(btn=>btn.onclick=()=>
   openTraceAccountActivity(a.id,btn.dataset.traceBankProofOpen));
  $('#traceAccountDetailBack').onclick=typeof onBack==='function'?onBack:openAccountsOverview;
  $('#traceAccountAllTx').onclick=()=>openTraceAccountActivity(a.id);
  const primary=$('#traceAccountSelectPrimary');
- if(primary)primary.onclick=()=>confirmTracePrimaryAccount(a.id,()=>openTraceAccountDetail(a.id,{householdView,onBack}));
+ if(primary)primary.onclick=()=>confirmTracePrimaryAccount(a.id,()=>openTraceAccountDetail(a.id,{householdView,onBack,fromWealth}));
 }
 function openTraceAccountActivity(id,proofTransactionId=null){
  const account=state.accounts.find(a=>a.id===id&&
@@ -2489,7 +2494,7 @@ function openManualTransaction(preferredKind='expense'){
   catch(e){btn.disabled=false;btn.textContent='Réessayer';error.textContent='Enregistrement impossible : '+String(e.message||e);}
  };
 }
-function openInvestmentAccountAdd(placement=false){
+function openInvestmentAccountAdd(placement=false,showDetail=false){
   openSheet('Ajouter un compte',
     '<div class="settings-hero"><span class="pico large">'+uiIcon('chart')+'</span><div><b>Nouveau compte de patrimoine</b><small>Ajoute le compte maintenant ; les opérations et la valorisation viendront ensuite.</small></div></div>'+
     '<label class="label2">Nom du compte</label><input class="input" id="investmentAccountName" type="text" maxlength="60" placeholder="Ex. Mon PEA, assurance-vie, CELI">'+
@@ -2567,8 +2572,10 @@ function openInvestmentAccountAdd(placement=false){
       ...(savings?{savingsTracking:'linked',openingDate:openingRaw?openingDate:null,openingBalance:openingAmount}:{})};
     const btn=$('#saveInvestmentAccount');btn.disabled=true;btn.textContent='Enregistrement…';
     try{
-      state.investmentAccounts.push(item);await saveDocument('investment_accounts',item);closeSheet();renderWealth();
-    }catch(err){console.error(err);state.investmentAccounts=state.investmentAccounts.filter(a=>a.id!==item.id);btn.disabled=false;btn.textContent='Réessayer';}
+      state.investmentAccounts.push(item);await saveDocument('investment_accounts',item);
+    }catch(err){console.error(err);state.investmentAccounts=state.investmentAccounts.filter(a=>a.id!==item.id);btn.disabled=false;btn.textContent='Réessayer';return;}
+    closeSheet();renderWealth();
+    if(showDetail===true)openInvestmentAccount(item);
   };
 }
 
@@ -5787,10 +5794,10 @@ const nativeMoney=(v,currency)=>window.TraceInternational.money(v,currency);
 function openSavingsAccount(account){
  const ledger=savingsLedger(account),ready=ledger.configured,currency=window.TraceInternational.currency(account),
   editable=account.owner===me,opList=ledger.movements.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date)));
- openSheet(esc(account.name),
+ openSheet(account.name,
   '<div class="settings-hero"><span class="pico large">'+uiIcon('chart')+'</span><div><b>'+
    (ledger.reviewRequired?'Mouvement à vérifier':ready?nativeMoney(ledger.value,currency):'Solde à configurer')+'</b>'+
-   '<small>'+esc(account.type)+' · '+(ready?'Estimation depuis '+esc(account.openingDate):'Date et solde de référence nécessaires')+'</small></div></div>'+
+   '<small>'+esc(account.productLabel||account.type)+' · '+(ready?'Estimation depuis '+esc(account.openingDate):'Date et solde de référence nécessaires')+'</small></div></div>'+
   '<div class="empty-note">Le solde estimé évolue uniquement avec les virements confirmés depuis ton compte courant. Les rendements, intérêts et frais éventuels ne sont pas connus automatiquement.</div>'+
   (ready?'<div class="trace-stat-grid"><div><small>Solde initial</small><b>'+nativeMoney(ledger.base,currency)+'</b></div>'+
    '<div><small>Virements nets</small><b>'+nativeMoney(ledger.net,currency)+'</b></div></div>':'')+
@@ -5806,9 +5813,11 @@ function openSavingsAccount(account){
    ' · Voir l’opération</small></span><b>'+esc(t.type==='external_transfer'?'+':'−')+
    nativeMoney(window.TraceInternational.amountOnInvestment(t,account,state.accounts.find(a=>a.id===t.accountId)),currency)+'</b></button>').join(''):
    '<div class="empty-note">Aucun virement lié après le solde de référence. Pour un virement déjà enregistré, ouvre-le dans Activité et sélectionne ce compte d’épargne.</div>')+
+  (editable?'<button class="secondary full" id="savingsManage">Gérer le compte</button>':'')+
   '<button class="secondary full" id="savingsReturn">Fermer</button>'+traceFeedback());
  if(editable)$('#savingsReferenceEdit').onclick=()=>editSavingsReference(account);
  if(editable&&currency!=='CAD')$('#savingsExchangeRate').onclick=()=>editInvestmentRate(account);
+ if(editable)$('#savingsManage').onclick=()=>openInvestmentAccountManage(account);
  $('#savingsReturn').onclick=closeSheet;
  if(editable)$$('[data-savings-link]').forEach(x=>x.onclick=()=>editTransaction(x.dataset.savingsLink));
 }
@@ -5853,12 +5862,14 @@ function openInvestmentAccount(account){
  openSheet(account.name,
   '<div class="settings-hero"><span class="pico large">'+uiIcon('chart')+'</span><div><b>'+nativeMoney(p.value,currency)+'</b><small>Valorisation saisie · '+esc(currency)+(p.hasFx?' · '+money(p.cad)+' CAD':' · taux CAD à renseigner')+'</small></div></div>'+
   '<div class="trace-stat-grid"><div><small>Versements nets</small><b>'+nativeMoney(p.contributions,currency)+'</b></div><div><small>Performance estimée</small><b class="'+(p.performance>=0?'trace-positive':'')+'">'+nativeMoney(p.performance,currency)+'</b></div><div><small>Espèces</small><b>'+nativeMoney(p.cash,currency)+'</b></div><div><small>Titres</small><b>'+nativeMoney(p.securities,currency)+'</b></div></div>'+
-  '<button class="primary full" id="invAddOperation">+ Ajouter une opération</button>'+
-  '<button class="secondary full" id="invExchangeRate" style="margin-top:8px">Conversion CAD · '+(p.hasFx?p.fx.toFixed(4):'taux à récupérer')+' · '+(account.fxAutoUpdate===false?'manuel':'auto')+'</button>'+
+  (account.owner===me?'<button class="primary full" id="invAddOperation">+ Ajouter une opération</button>'+
+  '<button class="secondary full" id="invExchangeRate" style="margin-top:8px">Conversion CAD · '+(p.hasFx?p.fx.toFixed(4):'taux à récupérer')+' · '+(account.fxAutoUpdate===false?'manuel':'auto')+'</button>'+'<button class="secondary full" id="patLegacyManage">Gérer le compte</button>':'<p>Compte du partenaire · consultation seule</p>')+
   '<div class="section-head"><h2>Positions</h2></div>'+
   (p.positions.length?p.positions.map(x=>'<div class="trace-list-btn"><span><b>'+esc(x.symbol)+'</b><small>'+x.quantity+' titres · dernier cours '+nativeMoney(x.price,currency)+'</small></span><b>'+nativeMoney(x.value,currency)+'</b></div>').join(''):'<div class="empty-note">Aucun titre. Commence par enregistrer un versement, puis un achat.</div>')+
   '<div class="section-head"><h2>Mouvements</h2></div>'+
   (ops.length?ops.map(o=>'<button class="trace-list-btn" type="button" data-inv-op="'+esc(o.id)+'"><span><b>'+esc(({deposit:'Versement',withdrawal:'Retrait',buy:'Achat',sell:'Vente',dividend:'Dividende',fee:'Frais',quote:'Cours saisi'})[o.type]||o.type)+' '+esc(o.symbol||'')+'</b><small>'+esc(o.date)+' · Modifier ›</small></span><strong>'+nativeMoney(['buy','sell','quote'].includes(o.type)?Number(o.quantity||0)*Number(o.unitPrice||0)||Number(o.unitPrice||0):o.amount,currency)+'</strong></button>').join(''):'<div class="empty-note">Aucun mouvement.</div>')+traceFeedback());
+ if(account.owner!==me){$$('[data-inv-op]').forEach(btn=>btn.disabled=true);return;}
+ $('#patLegacyManage').onclick=()=>openInvestmentAccountManage(account);
  $('#invAddOperation').onclick=()=>openInvestmentOperation(account);
  $('#invExchangeRate').onclick=()=>editInvestmentRate(account);
  $$('[data-inv-op]').forEach(btn=>btn.onclick=()=>openInvestmentOperation(account,state.investmentOperations.find(x=>x.id===btn.dataset.invOp)));
@@ -6032,7 +6043,7 @@ function openInvestmentOperation(account,original=null){
 }
 function openPortfolioAnalysis(){
  const owners=wealthScope==='couple'?['la','partner']:[me];
- const accounts=state.investmentAccounts.filter(a=>owners.includes(a.owner))
+ const accounts=state.investmentAccounts.filter(a=>owners.includes(a.owner)&&!a.archived)
   .map(a=>({a,p:trace202PortfolioForNet(a)}));
  openSheet('Comprendre mon patrimoine',
  '<div class="trace-insight-modal" id="traceWealthDetail"></div>'+
@@ -6076,6 +6087,26 @@ function renderWealth(){
  if(netNote)netNote.textContent=netComplete?
   'Valorisation indicative : certains placements ne sont pas immédiatement disponibles.':
   'Les valeurs non rapprochées ne sont pas comptées dans le patrimoine net.';
+ // The live tab has one renderer. The separate international demo uses its original markup.
+ if($('#patOverview')&&!internationalPreviewMode()){
+  const review=$('#wealthReviewAction');
+  review.hidden=netComplete;
+  if(window.TraceWealth201?.paint){
+   window.TraceWealth201.paint({scopeId:sId,viewer:me,ports,day:localDateISO(),fx:internationalQuotes.EUR,
+    total:netComplete?Math.round(total*100):null,board:state.household.wealthBoard?.[sId]||{},
+    legacyIds:new Set(state.investmentOperations.map(o=>o.accountId)),
+    banks:bankValues.map(x=>({...x,card:accountType(x.a)==='card',ready:!bankMissing.includes(x)})),
+    add:()=>openInvestmentAccountAdd(true,true),openAccount:openInvestmentAccount,
+    openBank:a=>openTraceAccountDetail(a.id,{householdView:sId==='couple',onBack:closeSheet,fromWealth:true}),
+    enterBank:a=>{if(a.owner===me)openSingleReconcile(a.id,closeSheet);},
+    enterSavings:a=>{if(a.owner===me)editSavingsReference(a);},
+    enterLegacy:a=>{if(a.owner===me)openInvestmentOperation(a);},
+    save:fn=>saveWealthBoard(sId,fn)});
+  }else if(document.readyState==='complete'){
+   $('#patOverview').textContent='Le suivi n’a pas pu être chargé. Actualise TRACE pour réessayer.';
+  }
+  updateSegments();return;
+ }
  const savings=ports.filter(({a})=>a.savingsTracking==='linked'||
   ['CELI','Épargne','Livret','Savings'].includes(a.type));
  const other=ports.filter(({a})=>['property','debt'].includes(a.productKind));
@@ -6212,13 +6243,6 @@ function renderWealth(){
    cardDebt:cardValues.every(x=>x.cad!==null&&Number(x.native)<=0)?cardValues.reduce((n,x)=>n+Math.max(0,-x.cad),0):null,
    net:bankMissing.length?null:bankCAD,needsCardReview:cardValues.some(x=>Number(x.native)>0)};
  window.TraceInsights.renderWealth($('#wealthTrend'),insightWealthData(sId,bankSummary,ports,missing));
- if($('#patOverview')&&window.TraceWealth201?.paint){
-  window.TraceWealth201.paint({scopeId:sId,viewer:me,ports,day:localDateISO(),fx:internationalQuotes.EUR,
-   total:netComplete?Math.round(total*100):null,board:state.household.wealthBoard?.[sId]||{},
-   banks:bankValues.map(x=>({...x,card:accountType(x.a)==='card',ready:!bankMissing.includes(x)})),
-   add:()=>openInvestmentAccountAdd(true),openBank:openAccountSettings,openAccount:openInvestmentAccount,
-   save:fn=>saveWealthBoard(sId,fn),redraw:renderWealth});
- }
  updateSegments();
 }
 // TRACE 2.0.1: scoped, additive bridge into the existing Patrimoine panel.
@@ -6234,6 +6258,13 @@ window.Trace201Host=Object.freeze({
    accounts,operations:state.investmentOperations.filter(o=>ids.has(o.accountId))};
  },
  openSheet,
+ close:closeSheet,
+ manage(id){
+  const account=this.context().accounts.find(a=>a.id===id);
+  if(account?.owner===me)openInvestmentAccountManage(account);
+ },
+ add:()=>openInvestmentAccountAdd(true,true),
+ analysis:openPortfolioAnalysis,
  balanceAt(id,day){
   const c=this.context(),a=c.accounts.find(x=>x.id===id);
   if(!a||!window.TraceWealth201Engine.dateValid(day)||a.investments201)return null;
@@ -7071,7 +7102,7 @@ function openReconcileSettings(){
   $$('.reconcile-one').forEach(b=>b.onclick=()=>openSingleReconcile(b.dataset.id));
   bindSettingsBack();
 }
-function openSingleReconcile(id){
+function openSingleReconcile(id,onSaved=openReconcileSettings){
   const a=state.accounts.find(x=>x.id===id);if(!a)return;
   const est=accountEstimate(a),isCard=accountType(a)==='card',
     nativeCurrency=window.TraceInternational.currency(a);
@@ -7101,7 +7132,7 @@ function openSingleReconcile(id){
     try{
      await saveDocument('reconciliations',item);
      state.reconciliations.push(item);
-     renderAll();openReconcileSettings();
+     renderAll();onSaved();
     }catch(e){$('#saveReconciliation').disabled=false;traceNotice(e);}
   };
   bindSettingsBack();
@@ -7408,7 +7439,7 @@ function bind(){$('#closeSheet').onclick=closeSheet;$('#sheetBackdrop').onclick=
  });$$('[data-go]').forEach(b=>b.onclick=()=>{if(b.dataset.go==='review'){navigate('activity');showTab('review');}else navigate(b.dataset.go);});$('#quickAdd').onclick=openTraceAddMenu;$('#homeAccountsBtn').onclick=openAccountsOverview;$('#homeBudgetShortcut').onclick=()=>navigate('budget');$('#homeImportCalendar').onclick=()=>openTraceImportWorkspace('daily');$('#activityImportCalendar')?.addEventListener('click',()=>openTraceImportWorkspace('daily'));$('#profileBtn').onclick=profile;$('#analysisBtn').onclick=analysis;$('#homeTrendCard').onclick=analysis;$('#shareCard').onclick=openActivitySharing;$('#shareOpen').onclick=openActivitySharing;$$('[data-kpi]').forEach(b=>b.onclick=()=>detail(b.dataset.kpi));$$('#homeScope .seg').forEach(b=>b.onclick=()=>{homeScope=b.dataset.scope;renderHome();});document.querySelectorAll('#budgetScope .seg').forEach(b=>b.onclick=()=>{budgetScope=b.dataset.scope;renderBudget();});$('#budgetMonthPicker')?.addEventListener('change',e=>setBudgetMonth(e.target.value));$('#budgetCurrentMonth')?.addEventListener('click',()=>setBudgetMonth(CM));$('#budgetCopyPrevious')?.addEventListener('click',copyPreviousBudget);$$('#wealthScope .seg').forEach(b=>b.onclick=()=>{wealthScope=b.dataset.scope;renderWealth();});$$('#activityTabs .tab').forEach(b=>{
  b.onclick=()=>showTab(b.dataset.tab);
  b.onkeydown=e=>activityTabKey(e,b);
-});$('#activityMonthPicker')?.addEventListener('change',e=>setActivityMonth(e.target.value));$('#activityPrevMonth')?.addEventListener('click',()=>setActivityMonth(monthOffset(activityMonth,-1)));$('#activityNextMonth')?.addEventListener('click',()=>setActivityMonth(monthOffset(activityMonth,1)));$('#activityCurrentMonth')?.addEventListener('click',()=>setActivityMonth(CM));$('#annualBudgetDetails').onclick=openAnnualBudgetAnalysis;$('#annualBudgetCard').onclick=openAnnualBudgetAnalysis;$('#addAsset').onclick=openInvestmentAccountAdd;$('#wealthAnalysis').onclick=openPortfolioAnalysis;$('#wealthChart').onclick=$('#wealthAnalysis').onclick;trace202BindWealthActions();$('#activityImportBack')?.addEventListener('click',()=>showTab('transactions'));$('#traceImportDaily')?.addEventListener('click',()=>openTraceImportWorkspace('daily'));$('#traceImportMonthly')?.addEventListener('click',()=>openTraceImportWorkspace('monthly'));$('#chooseImport').onclick=()=>{const input=$('#importFile'),accountId=window.TraceImportCalendar?.selectedAccount?.();if(!accountId||!visibleBankAccounts(me).some(a=>a.id===accountId)){traceNotice('Choisis d’abord le compte bancaire dans Importer.');return;}delete input.dataset.preferredDate;input.dataset.preferredAccount=accountId;input.value='';input.click();};$('#importFile').onchange=e=>{importFile(e.target.files?.[0]);e.target.value='';};if(internationalPreviewMode())window.TraceMonthlyStatementUI?.mount?.({
+});$('#activityMonthPicker')?.addEventListener('change',e=>setActivityMonth(e.target.value));$('#activityPrevMonth')?.addEventListener('click',()=>setActivityMonth(monthOffset(activityMonth,-1)));$('#activityNextMonth')?.addEventListener('click',()=>setActivityMonth(monthOffset(activityMonth,1)));$('#activityCurrentMonth')?.addEventListener('click',()=>setActivityMonth(CM));$('#annualBudgetDetails').onclick=openAnnualBudgetAnalysis;$('#annualBudgetCard').onclick=openAnnualBudgetAnalysis;if($('#addAsset'))$('#addAsset').onclick=openInvestmentAccountAdd;if($('#wealthAnalysis'))$('#wealthAnalysis').onclick=openPortfolioAnalysis;if($('#wealthChart'))$('#wealthChart').onclick=openPortfolioAnalysis;trace202BindWealthActions();$('#activityImportBack')?.addEventListener('click',()=>showTab('transactions'));$('#traceImportDaily')?.addEventListener('click',()=>openTraceImportWorkspace('daily'));$('#traceImportMonthly')?.addEventListener('click',()=>openTraceImportWorkspace('monthly'));$('#chooseImport').onclick=()=>{const input=$('#importFile'),accountId=window.TraceImportCalendar?.selectedAccount?.();if(!accountId||!visibleBankAccounts(me).some(a=>a.id===accountId)){traceNotice('Choisis d’abord le compte bancaire dans Importer.');return;}delete input.dataset.preferredDate;input.dataset.preferredAccount=accountId;input.value='';input.click();};$('#importFile').onchange=e=>{importFile(e.target.files?.[0]);e.target.value='';};if(internationalPreviewMode())window.TraceMonthlyStatementUI?.mount?.({
  host:$('#traceStatementControl'),
  accounts:()=>visibleBankAccounts(me).map(a=>({...a,type:accountType(a),
    currency:window.TraceInternational.currency(a)})),
