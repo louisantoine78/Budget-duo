@@ -67,35 +67,64 @@
   return Object.freeze({ready:true,euroCents:i.euroCents,unitsCents:i.unitsCents,
    totalCents:i.totalCents,date:i.date,source:i.source,unitsDetail:i.unitsDetail||''});
  }
+ const frDate=s=>E.dateValid(s)?s.split('-').reverse().join('/'):'—';
+ const tone=n=>n>0?'wd-up':n<0?'wd-down':'';
+ function metric(label,value,sign=0,sub=''){
+  return '<div><small>'+e(label)+'</small><strong class="'+tone(sign)+'">'+e(value)+'</strong>'+
+   (sub?'<small class="w201-return">'+e(sub)+'</small>':'')+'</div>';
+ }
+ const numbers=(...parts)=>'<div class="w201-metrics wd-numbers">'+parts.join('')+'</div>';
+ const fold=(name,body,expanded=false)=>'<details class="wd-fold"'+(expanded?' open':'')+'><summary>'+e(name)+'</summary>'+body+'</details>';
+ const actions=(...buttons)=>'<div class="wd-actions">'+buttons.join('')+'</div>';
+ function banner(a,icon,name,label,amount,note,inside=''){
+  return '<div class="wd-name"><i>'+patIcon(icon)+'</i><div><div class="w201-kicker">'+
+   e(a.productLabel||a.type)+' · '+e(a.currency)+' · '+(own(a)?'Moi':'Partenaire · lecture seule')+
+   '</div><h2 class="w201-headline">'+e(name)+'</h2></div></div>'+
+   '<div class="wd-banner"><small>'+e(label)+'</small><strong>'+e(amount)+'</strong><span>'+e(note)+'</span>'+inside+'</div>';
+ }
+ function integration(a){
+  const x=netWorthBridge(a,isLegacy(a));
+  if(!x.ready)return '<p class="wd-note">'+e(x.reason||'À vérifier')+' · hors total pour le moment</p>';
+  return '<p class="wd-note wd-included">Inclus dans le patrimoine · '+e(fmt(x.cadCents,'CAD'))+
+   (a.currency!=='CAD'?' · taux du '+frDate(x.fxDate):'')+'</p>';
+ }
+ function splitBar(first,total,left,right){
+  if(!Number.isSafeInteger(first)||!Number.isSafeInteger(total)||total<=0||first<0||first>total)return '';
+  return '<div class="wd-split"><div><i style="width:'+100*first/total+'%"></i></div><span>'+e(left)+'</span><span>'+e(right)+'</span></div>';
+ }
+ function records(a,dates,edit){
+  if(!dates.length)return '';
+  const last=dates.at(-1),first=dates[0],prev=dates.at(-2),cur=a.currency,debt=a.productKind==='debt';
+  const change=prev?last.valueCents-prev.valueCents:null;
+  const lines=dates.slice().reverse().map(r=>'<div class="wd-record"><span><b>'+frDate(r.date)+'</b><small>'+
+   e(r.source.replace(/^Assurance-vie : /,''))+'</small></span><span><b>'+e(fmt(r.valueCents,cur))+'</b>'+
+   (!nonFinancial(a)&&Number.isSafeInteger(r.netCents)?'<small>Net versé '+e(fmt(r.netCents,cur))+'</small>':'')+'</span>'+
+   (edit?btn('Corriger','statement',r.date,'link'):'')+'</div>').join('');
+  const graph=prev?'<div class="wd-chart"><b>'+(debt?'Capital restant dû':'Évolution de la valeur')+'</b>'+
+   '<p class="'+tone(debt?-change:change)+'">'+e(signedMoney(change,cur))+' depuis le '+frDate(prev.date)+'</p>'+
+   curve(dates.map(r=>({a:r.valueCents,date:r.date})),cur)+
+   (debt?'<small>Variation de la dette depuis le premier relevé · '+e(signedMoney(last.valueCents-first.valueCents,cur))+'</small>':
+    '<small>Variation brute entre relevés, versements et retraits inclus.</small>')+'</div>':'';
+  return graph+fold('Relevés · '+dates.length,lines,!prev);
+ }
  function renderInsuranceAccount(){
-  const a=pick(),p=load(a),data=insuranceSummary(p),owned=own(a),
-   existing=p.insurance||null;
-  const v=data.ready?data:existing;
-  const money=(c)=>Number.isSafeInteger(c)&&c>=0?fmt(c,p.currency):'À renseigner';
-  const total=data.ready?money(data.totalCents):'À compléter';
-  let html='<div class="w201-kicker">PATRIMOINE · ASSURANCE-VIE · '+e(p.currency)+'</div>'+
-   '<h2 class="w201-headline">'+e(a.name||'Assurance-vie')+'</h2>'+
-   '<p class="w201-muted">Un suivi simple par nature de support. Aucun titre ou prix de revient obligatoire.</p>'+
-   '<div class="w201-hero"><small>Valeur totale du contrat</small><strong>'+e(total)+'</strong>'+
-   '<span>'+(data.ready?'Au '+e(data.date)+' · '+e(data.source)+' · déclaration manuelle':
-     'Saisis les valeurs de ton dernier relevé, sans créer de transaction fictive.')+'</span></div>';
-  if(!data.ready&&existing)html+='<p class="w201-warning">'+e(data.reason)+'. Les anciennes données sont conservées mais exclues du patrimoine net.</p>';
-  html+='<div class="w201-insurance-grid">'+
-   '<section class="w201-insurance-support"><span class="w201-insurance-dot euros"></span>'+
-    '<div><b>Fonds en euros</b><small>Valeur indiquée par ton assureur</small></div>'+
-    '<strong>'+e(data.ready?money(data.euroCents):'—')+'</strong></section>'+
-   '<section class="w201-insurance-support"><span class="w201-insurance-dot units"></span>'+
-    '<div><b>Unités de compte</b><small>'+(data.ready&&data.unitsDetail?e(data.unitsDetail):
-      'Total des supports UC · détail facultatif')+'</small></div>'+
-    '<strong>'+e(data.ready?money(data.unitsCents):'—')+'</strong></section></div>'+
-   (data.ready&&data.totalCents>0?'<div class="w201-insurance-pct">Fonds en euros : '+
-    (100*data.euroCents/data.totalCents).toFixed(1).replace('.',',')+' % · Unités de compte : '+
-    (100*data.unitsCents/data.totalCents).toFixed(1).replace('.',',')+' %</div>':'')+
-   '<p class="w201-fine">Ces montants proviennent du relevé de l’assureur, pas de cotations en direct. Les performances et les détails des fonds ne sont pas déduits automatiquement.</p>';
-  if(owned&&!isLegacy(a)&&!saving)html+='<div class="w201-actionbar">'+btn(data.ready?'Actualiser la valorisation':'Renseigner mes supports','insurance','','primary')+'</div>';
-  else if(isLegacy(a))html+='<p class="w201-warning">Un journal historique existe. Aucun solde ne sera ajouté deux fois.</p>';
-  html+=accountFooter(a);
-  return html;
+  const a=pick(),p=load(a),data=insuranceSummary(p),ready=data.ready,edit=own(a)&&!isLegacy(a)&&!saving;
+  const money=n=>fmt(n,p.currency),net=p.insurance?.netCents;
+  const mix=ready?splitBar(data.euroCents,data.totalCents,'Fonds € '+percentText(100*data.euroCents/data.totalCents),
+   'UC '+percentText(100*data.unitsCents/data.totalCents)):'';
+  let html=banner(a,'safe',a.name||'Assurance-vie','Valeur du contrat',ready?money(data.totalCents):'À compléter',
+   ready?'Relevé du '+frDate(data.date)+' · '+data.source:'Recopie les deux montants de ton relevé.',mix);
+  if(ready)html+=integration(a);
+  else if(p.insurance)html+='<p class="w201-warning">'+e(data.reason)+'</p>';
+  if(edit)html+=actions(btn(ready?'Actualiser le contrat':'Renseigner mes supports','insurance','','primary'));
+  html+=numbers(metric('Fonds en euros',ready?money(data.euroCents):'—'),metric('Unités de compte',ready?money(data.unitsCents):'—'));
+  if(ready){
+   if(data.unitsDetail)html+='<p class="wd-info">'+e(data.unitsDetail)+'</p>';
+   html+=Number.isSafeInteger(net)?numbers(metric('Versements nets',money(net)),metric('Écart avec le net versé',signedMoney(data.totalCents-net,p.currency),data.totalCents-net)):
+    '<p class="wd-info">Renseigne les versements nets pour mesurer l’écart avec le contrat.</p>';
+   html+=records(a,p.snapshots.filter(r=>E.dateValid(r.date)&&r.date<=data.date&&String(r.source).startsWith('Assurance-vie : ')&&Number.isSafeInteger(r.valueCents)).sort((x,y)=>x.date.localeCompare(y.date)),false);
+  }
+  return html+accountFooter(a);
  }
  function renderInsuranceForm(){
   const a=pick(),p=load(a),i=p.insurance;
@@ -104,16 +133,17 @@
   const amount=c=>Number.isSafeInteger(c)?(c/100).toFixed(2):'';
   return '<div class="w201-kicker">ASSURANCE-VIE · '+e(a.currency)+'</div>'+
    '<h2 class="w201-headline">Mes deux types de supports</h2>'+
-   '<p class="w201-muted">Renseigne simplement leur valeur actuelle. Le détail des unités de compte est facultatif ; aucun achat fictif n’est créé.</p>'+
+   '<p class="w201-muted">'+(i?'Montants du '+frDate(i.date)+' préremplis. Vérifie la date et les valeurs du nouveau relevé.':'Recopie les deux valeurs. Indique 0 pour un support absent.')+'</p>'+
    '<form id="w201-form" data-kind="insurance">'+
-   '<div class="w201-insurance-entry"><b>Fonds en euros</b><small>Capital sur le fonds garanti selon le contrat (montant affiché par BNP)</small>'+
+   '<div class="w201-insurance-entry"><b>Fonds en euros</b><small>Montant indiqué par ton assureur</small>'+
     fld('Valorisation ('+a.currency+')','euro',amount(i?.euroCents),'text','required inputmode="decimal"')+'</div>'+
    '<div class="w201-insurance-entry"><b>Unités de compte</b><small>Valeur totale de toutes tes unités de compte</small>'+
     fld('Valorisation ('+a.currency+')','units',amount(i?.unitsCents),'text','required inputmode="decimal"')+
     fld('Précision sur les fonds UC (facultatif)','unitsDetail',i?.unitsDetail||'','text','maxlength="180"')+'</div>'+
+   '<div class="wd-card" role="status" id="wd-sum"></div>'+
    fld('Versements nets cumulés (facultatif, '+a.currency+')','net',amountInput(i?.netCents),'text','inputmode="decimal"')+
-   fld('Date du relevé','date',i?.date||today(),'date','required')+
-   fld('Source (ex. BNP Paribas)','source',i?.source||'','text','required maxlength="100"')+
+   fld('Date du relevé','date',i&&i.date!==today()?'':today(),'date','required')+
+   fld('Source du relevé','source',i?.source||'','text','required maxlength="100"')+
    '<label class="w201-confirm"><input type="checkbox" name="approved" required> Je confirme que les deux montants correspondent au relevé du contrat, et qu’il ne s’agit pas de mouvements bancaires.</label>'+
    '<p class="w201-fine">Le total sera calculé automatiquement. L’équivalent CAD ne sera intégré au patrimoine net que si un taux de change daté et valide est disponible.</p>'+
    '<p id="w201-error" class="w201-error" role="alert"></p>'+
@@ -314,24 +344,28 @@
   return p.snapshots.filter(r=>r.date<=day).sort((a,b)=>a.date.localeCompare(b.date)).at(-1);
  }
  function statementView(){
-  const a=pick(),p=load(a),r=statementAt(p,today()),edit=own(a)&&!isLegacy(a);
-  const debt=a.productKind==='debt',money=c=>fmt(c,p.currency);
-  return '<div class="w201-kicker">'+e(a.productLabel||a.type)+' · '+e(a.currency)+'</div><h2 class="w201-headline">'+e(a.name)+'</h2>'+
-   '<div class="w201-hero"><small>'+(debt?'Capital à déduire':'Dernière valeur déclarée')+'</small><strong>'+money(r?.valueCents)+'</strong><span>'+
-   (r?e(r.date+' · '+r.source):'Ajoute un relevé pour commencer.')+'</span></div>'+
-   (r&&!nonFinancial(a)?pair('Versements nets',money(r.netCents))+pair('Écart',money(r.valueCents-r.netCents)):'')+
-   (edit?btn('Ajouter un relevé','statement','','primary'):'')+
-   '<div class="w201-history">'+p.snapshots.slice().reverse().map(x=>'<div><span>'+e(x.date)+'</span><strong>'+
-    money(x.valueCents)+'</strong><small>'+(nonFinancial(a)?'':'Net versé '+money(x.netCents)+' · ')+e(x.source)+'</small>'+
-    (edit?btn('Corriger','statement',x.date,'link'):'')+'</div>').join('')+'</div>'+accountFooter(a);
+  const a=pick(),p=load(a),r=statementAt(p,today()),edit=own(a)&&!isLegacy(a),cur=p.currency;
+  const debt=a.productKind==='debt',property=a.productKind==='property',dates=p.snapshots.slice().sort((x,y)=>x.date.localeCompare(y.date));
+  const title=debt?'Capital restant dû':property?'Valeur estimée du bien':'Valeur du placement';
+  const hint=debt?'Saisis le solde du prêt en positif. Il sera déduit du patrimoine.':property?
+   'Indique la valeur de ta part avant emprunt. Suis le prêt à part.':'Indique le montant net versé et la valeur actuelle.';
+  let html=banner(a,debt?'debt':property?'house':'stocks',a.name,title,r?fmt(r.valueCents,cur):'À compléter',
+   r?'Au '+frDate(r.date)+' · '+r.source:hint);
+  if(r)html+=integration(a);
+  if(edit)html+=actions(btn(debt?'Actualiser la dette':property?'Estimer le bien':'Ajouter un relevé','statement','','primary'));
+  if(r&&!nonFinancial(a))html+=numbers(metric('Versements nets',fmt(r.netCents,cur)),metric('Écart avec le net versé',signedMoney(r.valueCents-r.netCents,cur),r.valueCents-r.netCents));
+  if(r&&dates.length===1)html+='<p class="wd-info">Le prochain relevé permettra de comparer les deux dates.</p>';
+  return html+records(a,dates,edit)+accountFooter(a);
  }
  function statementForm(p){
-  const a=pick(),r=p.snapshots.find(x=>x.date===selected);
-  return formHead(r?'Corriger le relevé':'Nouveau relevé','Chaque relevé remplace la valeur précédente dans le bilan. Saisis uniquement ta part.')+
-   fld('Date du relevé','date',r?.date||today(),'date','required')+
+  const a=pick(),r=p.snapshots.find(x=>x.date===selected),last=statementAt(p,today());
+  return formHead(r?'Corriger le relevé':a.productKind==='debt'?'Actualiser la dette':a.productKind==='property'?'Estimer le bien':'Nouveau relevé',
+   a.productKind==='debt'?'Inscris le capital restant dû, hors intérêts futurs.':a.productKind==='property'?'Saisis la valeur de ta part avant déduction du prêt.':'Utilise le total versé, retraits déduits, à la date du relevé.')+
+   (!r&&last?'<div class="wd-card">'+pair('Au '+frDate(last.date),fmt(last.valueCents,p.currency))+'</div>':'')+
+   fld('Date du relevé','date',r?.date||(last?.date===today()?'':today()),'date','required')+
    (nonFinancial(a)?'':fld('Total versé depuis le début, retraits déduits ('+p.currency+')','net',amountInput(r?.netCents),'text','required inputmode="decimal"'))+
    fld((a.productKind==='debt'?'Capital restant dû, positif (':'Valeur à cette date (')+p.currency+')','value',amountInput(r?.valueCents),'text','required inputmode="decimal"')+
-   fld('Source du montant','source',r?.source||'','text','required maxlength="100"')+
+   fld('Source du montant','source',r?.source||last?.source||'','text','required maxlength="100"')+
    '<label class="w201-confirm"><input type="checkbox" name="approved" required> Je confirme le relevé et l’absence de doublon avec un autre compte.</label>';
  }
  function monthly(months,cur){
@@ -393,10 +427,10 @@
    (r.annualGain===null?'<p>Il manque une valeur de départ ou de fin. Pour une reprise en cours d’année, le gain annuel reste indisponible.</p>':'')+
    '<details><summary>Versements et dividendes par mois</summary>'+monthly(r.months,p.currency)+
    '<p>Les mois prévus dans la fiche Stratégie sont indicatifs. Seuls les paiements reçus alimentent le solde.</p></details></div>'+
-   accountCharts(p,r,cutOff())+
-   (lines?'<div class="wr-block"><h3>Résultat par titre · cumul à cette date</h3>'+lines+
+   fold('Graphiques et dividendes',accountCharts(p,r,cutOff()))+
+   (lines?fold('Résultat par titre',lines+
     (unassigned?pair('Dividendes sans titre',money(unassigned)):'')+
-    '<p>Le total par ligne comprend les gains réalisés, les dividendes et le latent. Le ROI encaissé exclut le latent et utilise le coût initial plus les achats, frais inclus.</p></div>':'')+
+    '<p>Le total par ligne comprend les gains réalisés, les dividendes et le latent. Le ROI encaissé exclut le latent et utilise le coût initial plus les achats, frais inclus.</p>'):'')+
    '<p>Les pourcentages sont simples, sans annualisation. Un tiret indique une donnée manquante ou une base non positive.</p></section>';
  }
  // Use account IDs and owner slots, never symbols, to consolidate different envelopes.
@@ -558,33 +592,46 @@
   if(isStatement(pick()))return statementView();
   if(pick().type==='Assurance-vie')return renderInsuranceAccount();
   const a=pick(),p=load(a),v=E.evaluate(p),legacy=isLegacy(a),owned=own(a);
-  let html='<div class="w201-kicker">PATRIMOINE · '+e(a.productLabel||a.type)+' · '+e(p.currency)+'</div>'+
-   '<h2 class="w201-headline">'+e(a.name||p.name)+'</h2>'+
-   '<div class="w201-hero"><small>Valeur du suivi</small><strong>'+
-    (v.valueCents===null||!p.openingCashConfirmed?'À compléter':fmt(v.valueCents,p.currency))+
-    '</strong><span>'+(legacy?'Journal historique TRACE : consultation conservée':
-    p.status==='verified'?'Référence courtier rapprochée le '+e(p.brokerVerification?.date||'')+' · valeur actuelle indicative':
-    'Suivi en préparation · non intégré au patrimoine net')+'</span></div>'+
-   (legacy?'<p class="w201-warning">Des mouvements existent déjà dans ce compte. Pour éviter les doublons, utilise le journal historique TRACE ; la reprise avancée reste en lecture seule.</p>':
-    '<p class="w201-note">Les comptes bancaires, budgets et autres éléments du Patrimoine ne sont pas modifiés. Les cours manuels ne sont pas des cours en direct.</p>')+
-   (p.brokerCapture&&screen==='positions'?'<section class="wcap-capture-note"><strong>Dernière capture vérifiée manuellement · '+e(p.brokerCapture.date)+'</strong>'+
-    '<span>Référence courtier : '+e(fmt(p.brokerCapture.totalCents,p.currency))+' · Espèces lues : '+
-     e(fmt(p.brokerCapture.cashCents,p.currency))+'</span>'+
-    '<small>Capture'+(p.brokerCapture.partial?' partielle':'')+' : '+(p.brokerCapture.rows?.length||0)+
-     ' ligne(s) conservée(s)'+(p.status==='verified'?'':' · rapprochement nécessaire')+'</small></section>':'')+
-   '<div class="w201-tabs" role="group" aria-label="Détails des investissements">'+
+  const edit=owned&&!legacy&&!saving,cur=p.currency,started=p.openingCashConfirmed;
+  const money=n=>fmt(n,cur),quotes=v.positions.map(x=>x.quote?.date).filter(Boolean).sort();
+  const mix=started&&screen==='positions'?splitBar(v.securitiesCents,v.valueCents,'Titres '+money(v.securitiesCents),'Espèces '+money(v.cashCents)):'';
+  const dateLabel=quotes.length?'Cours du '+frDate(quotes[0])+(quotes[0]!==quotes.at(-1)?' au '+frDate(quotes.at(-1)):''):'';
+  const note=!started?'Commence avec un relevé ou depuis zéro.':v.missingQuote.length?
+   v.missingQuote.length+' cours à compléter · espèces '+money(v.cashCents):dateLabel||'Espèces disponibles';
+  let html=banner(a,a.type==='Crypto'?'crypto':'stocks',a.name||p.name,'Valeur du portefeuille',
+   !started||v.valueCents===null?'À compléter':money(v.valueCents),note,mix);
+  if(legacy)html+='<p class="w201-warning">Journal historique · consultation seule</p>';
+  else if(started)html+=integration(a);
+  html+='<div class="w201-tabs" role="group" aria-label="Détails des investissements">'+
    [['positions','Positions'],['operations','Opérations'],['analysis','Analyses']].map(([id,name])=>
     '<button type="button" data-w201="tab" data-id="'+id+'" aria-pressed="'+(screen===id)+'">'+name+'</button>').join('')+'</div>';
-  const edit=owned&&!legacy&&!saving;
-  if(edit&&screen==='positions'){
-   html+='<div class="w201-actionbar">'+btn('Importer une capture','capture','','soft')+
-    (p.openingCashConfirmed&&p.status!=='verified'&&(p.positions.length||p.operations.length)?btn('Rapprocher','reconcile','','primary'):'')+'</div>';
+  if(edit&&!started&&screen!=='analysis'){
+   html+=actions(btn('Importer une capture','capture','','primary'),btn('Saisir le départ','cash','','soft'))+
+    '<p class="wd-info">Pour reprendre un relevé, indique la date, les espèces et les titres détenus. Pour tout reconstruire, pars de zéro avant le premier versement.</p>';
   }
-  if(!legacy&&edit&&!p.openingCashConfirmed)html+='<div class="wr-block"><h3>Par où commencer ?</h3><p>Choisis la date de départ et les espèces disponibles. Pour saisir tout ton historique, commence à zéro avant le premier versement. Si tu reprends un relevé, ajoute uniquement les positions déjà détenues à cette date.</p>'+btn('Définir le point de départ','cash','','primary')+'</div>';
+  if(screen==='positions'){
+   if(edit&&started)html+=actions(btn('+ Opération','new-operation','','primary'),btn('Importer une capture','capture','','soft'));
+   if(started&&(p.operations.length||p.positions.length)){
+    html+=numbers(metric('Gain latent',v.unrealizedCents===null?'—':signedMoney(v.unrealizedCents,cur),v.unrealizedCents),
+      metric('Dividendes reçus',money(v.dividendsCents)));
+    if(edit){
+     const missing=v.positions.find(x=>!x.quote||x.costBasisCents===null);
+     if(missing)html+='<div class="wd-attention"><span>'+positionLabel(missing)+' · '+(!missing.quote?'cours manquant':'coût à compléter')+'</span>'+
+      btn('Compléter','position',missing.id,'soft')+'</div>';
+     else if(p.status!=='verified')html+='<div class="wd-attention"><span>Vérifie le total avec ton relevé.</span>'+btn('Rapprocher','reconcile','','soft')+'</div>';
+    }
+   }
+   const cap=p.brokerCapture;
+   if(cap)html+=fold('Capture du '+frDate(cap.date)+(cap.partial?' · partielle':''),
+    pair('Total du courtier',money(cap.totalCents))+pair('Espèces lues',money(cap.cashCents))+pair('Lignes conservées',String(cap.rows?.length||0)));
+  }
   if(screen==='operations'){
    html+=edit&&p.openingCashConfirmed?'<div class="w201-actionbar">'+btn('+ Opération','new-operation','','primary')+'</div>':'';
+   if(started)html+=numbers(metric('Espèces',money(v.cashCents)),metric('Flux nets depuis la reprise',signedMoney(v.netFlowCents,cur)));
+   if(p.operations.length>3)html+='<label class="w201-field">Filtrer les opérations<select id="wd-filter"><option value="">Toutes les opérations</option>'+
+    [...new Set(p.operations.map(x=>x.type))].map(type=>'<option value="'+e(type)+'">'+e(labelType[type])+'</option>').join('')+'</select></label>';
    html+=p.operations.length?'<div class="w201-list">'+v.operations.slice().reverse().map(o=>
-    '<div class="w201-listrow"><span><b>'+e(labelType[o.type]||o.type)+'</b>'+
+    '<div class="w201-listrow" data-kind="'+e(o.type)+'"><span><b>'+e(labelType[o.type]||o.type)+'</b>'+
     '<small>'+e(o.date)+(o.securityId?' · '+e(p.catalog.find(s=>s.id===o.securityId)?.name||o.securityId):'')+
      (o.feeCents?' · frais '+fmt(o.feeCents,p.currency):'')+'</small></span>'+
     '<strong>'+operationLabel(o,p.currency)+'</strong>'+
@@ -594,7 +641,7 @@
     btn(p.past?'Continuer la reprise':'Remonter avant la reprise','past','','soft')+'</div>';
   }else if(screen==='analysis'){
    if(!legacy){
-    if(edit)html+='<div class="w201-actionbar">'+btn('Rapprocher au relevé courtier','reconcile','','primary')+'</div>';
+    if(edit&&started&&(p.operations.length||p.positions.length))html+='<div class="w201-actionbar">'+btn('Rapprocher au relevé courtier','reconcile','','primary')+'</div>';
     html+=accountReport(p)+'<h3>Situation actuelle</h3>';
    }
    const count=v.positions.filter(x=>x.quantityMicro>0).length,
@@ -632,33 +679,33 @@
      '<p class="w201-fine">La courbe « Hors apports » n’est pas un rendement TWR. Les dates sont celles des relevés.</p>':
      '<p class="w201-fine">Aucune courbe inventée : deux valorisations datées sont nécessaires dans cette période.</p>')+
      '</section>';
-   html+=allocation.ready?
-     '<div class="w201-section-title">Répartition des titres <span>Valorisation des lignes · hors espèces</span></div>'+
+   html+=allocation.ready?fold('Répartition des titres',
+     '<p>Poids des lignes hors espèces</p>'+
       renderAllocation('Par position',allocation.positions,p.currency)+
       renderAllocation('Actions, ETF et fonds',allocation.types,p.currency)+
       renderAllocation('Par secteur',allocation.sectors,p.currency)+
-      renderAllocation('Par zone géographique',allocation.geographies,p.currency):
+      renderAllocation('Par zone géographique',allocation.geographies,p.currency)):
      '<div class="w201-note">Répartitions non calculables : '+
       e(allocation.reason)+'. Aucune pondération fictive n’est affichée.</div>';
-   if(edit)html+='<div class="w201-actionbar">'+btn('Enregistrer une valorisation','snapshot','','soft')+'</div>';
+   if(edit&&started)html+='<div class="w201-actionbar">'+btn('Enregistrer une valorisation','snapshot','','soft')+'</div>';
   }else{
-   html+=edit?'<div class="w201-actionbar">'+(p.openingCashConfirmed?btn('+ Opération','new-operation','','primary'):'')+
-    btn('+ Position initiale','new-position','','soft')+'</div>':'';
    if(legacy){
-    html+='<div class="w201-empty">Ce compte comporte des opérations dans l’ancien journal. Le suivi détaillé préserve cet historique, sans le dupliquer.</div>';
+    html+='<div class="w201-empty">Ouvre le journal historique pour consulter ces opérations.</div>';
    }else{
     const rows=v.positions.filter(x=>filter==='all'||x.assetType===filter);
-    if(v.positions.length>3)html+='<div class="w201-filters">'+[['all','Tous'],['Action','Actions'],['ETF','ETF'],['Fonds','Fonds']].map(([id,t])=>
+    html+='<div class="wd-heading"><b>Titres détenus · '+v.positions.length+'</b>'+
+     (edit&&v.positions.length?btn('Cours automatiques','prices','','link'):'')+'</div>';
+    if(v.positions.length>3)html+='<div class="w201-filters">'+[['all','Tous'],...Array.from(new Set(v.positions.map(x=>x.assetType).filter(Boolean)),id=>[id,id])].map(([id,t])=>
      btn(t,'filter',id,filter===id?'selected':'')).join('')+'</div>';
-    if(edit&&v.positions.length)html+=btn('Cours automatiques','prices','','link');
     html+=rows.length?'<div class="w201-list">'+rows.map(x=>
-     '<button type="button" class="w201-position" data-w201="position" data-id="'+e(x.id)+'">'+
-     '<span><b>'+positionLabel(x)+'</b><small>'+qstr(x.quantityMicro)+' titre(s) · '+
-     e(x.isin||'ISIN à renseigner')+'</small></span><span class="w201-posvalue">'+
-     (x.marketValueCents===null?'Cours absent':fmt(x.marketValueCents,p.currency))+
-     '<small>'+(x.unrealizedCents===null?'Gain non calculable':fmt(x.unrealizedCents,p.currency)+
-      (x.costBasisCents>0?' ('+percentText(x.unrealizedCents/x.costBasisCents*100)+')':'')+' latent')+'</small></span></button>').join('')+'</div>':
-     '<div class="w201-empty">Aucun titre détenu. Ajoute une position de départ ou saisis un versement et un achat dans Opérations.</div>';
+     '<button type="button" class="w201-position wd-stock" data-w201="position" data-id="'+e(x.id)+'">'+
+     '<span><b>'+positionLabel(x)+'</b><small>'+qstr(x.quantityMicro)+(x.quote?' × '+pxstr(x.quote.priceUnits)+' '+e(cur):' · cours à saisir')+
+     '</small></span><span class="w201-posvalue">'+money(x.marketValueCents)+
+     '<small class="'+tone(x.unrealizedCents)+'">'+(x.unrealizedCents===null?'Gain inconnu':signedMoney(x.unrealizedCents,cur)+
+      (x.costBasisCents>0?' · '+percentText(x.unrealizedCents/x.costBasisCents*100):''))+'</small></span>'+
+     (x.weight===null?'':'<span class="wd-weight" aria-label="Part des titres '+percentText(x.weight*100)+'"><i style="width:'+100*x.weight+'%"></i></span>')+'</button>').join('')+'</div>':
+     '<div class="w201-empty">Aucun titre détenu. Ajoute une position existante ou enregistre un achat.</div>';
+    if(edit)html+=btn('+ Position initiale','new-position','','soft');
    }
   }
   html+=accountFooter(a);
@@ -667,30 +714,43 @@
  function renderPosition(){
   const a=pick(),p=load(a),v=E.evaluate(p),s=v.positions.find(x=>x.id===selected);
   if(!s)return renderAccount();
-  const editable=own(a)&&!isLegacy(a)&&!saving;
-  let html='<div class="w201-kicker">POSITION · '+e(a.name)+'</div>'+
-   '<h2 class="w201-headline">'+positionLabel(s)+'</h2>'+
-   '<p class="w201-muted">'+e(s.symbol||'Symbole à compléter')+' · '+e(s.isin||'ISIN à renseigner')+
-   ' · '+e(s.marketMic||'MIC non renseigné')+'</p>'+
-   '<div class="w201-hero"><small>Valorisation indicative</small><strong>'+
-   (s.marketValueCents===null?'Cours manquant':fmt(s.marketValueCents,p.currency))+
-   '</strong><span>'+(s.quote?e(s.quote.source)+' · '+e(s.quote.date)+' · '+e(s.quote.kind||'manuel'):'Aucun cours daté vérifié')+'</span></div>'+
-   '<div class="w201-metrics"><div><small>Quantité</small><strong>'+qstr(s.quantityMicro)+'</strong></div>'+
-   '<div><small>PRU moyen</small><strong>'+(s.averageCostUnits===null?'Inconnu':pxstr(s.averageCostUnits)+' '+e(p.currency))+'</strong></div>'+
-   '<div><small>Gain latent</small><strong>'+(s.unrealizedCents===null?'Non calculable':fmt(s.unrealizedCents,p.currency))+'</strong>'+
-    (s.unrealizedCents!==null&&s.costBasisCents>0?
-      '<small class="w201-return">'+percentText(s.unrealizedCents/s.costBasisCents*100)+'</small>':'')+'</div>'+
-   '<div><small>Poids</small><strong>'+(s.weight===null?'Inconnu':percentText(s.weight*100))+'</strong></div></div>'+
-   '<div class="w201-card"><b>Classification et stratégie</b><p>'+e(s.sector||'Secteur inconnu')+' · '+
-   e(s.geography||'Géographie inconnue')+'</p><p>'+e(s.strategy?.thesis||'Thèse non renseignée')+'</p>'+
-   '<small>'+e(s.strategy?.horizon||'Horizon non renseigné')+'</small></div>';
-  if(editable)html+='<div class="w201-actionbar">'+btn('Saisir un cours','quote',s.id,'primary')+
-   btn('Classement, cours et stratégie','strategy',s.id,'soft')+(p.positions.some(x=>x.id===s.id)?btn('Modifier la fiche','edit-position',s.id,'soft'):'')+'</div>'+
-   '<div class="w201-actionbar">'+btn('Acheter','new-buy',s.id,'soft')+
-   btn('Vendre','new-sell',s.id,'soft')+'</div>';
-  return html+'<div class="w201-footer">'+btn('‹ Positions','tab','positions','link')+'</div>';
+  const editable=own(a)&&!isLegacy(a)&&!saving,cur=p.currency;
+  const line=v.lines.find(x=>x.id===s.id),money=c=>fmt(c,cur);
+  const history=v.operations.filter(o=>o.securityId===s.id).reverse();
+  const quotes=(p.quoteHistory?.[s.id]||(s.quote?[s.quote]:[])).slice().sort((x,y)=>x.date.localeCompare(y.date));
+  let html=btn('‹ '+(a.name||'Positions'),'tab','positions','link')+
+   banner(a,'stocks',s.name||s.symbol,'Valeur de la ligne',money(s.marketValueCents),
+    s.quote?qstr(s.quantityMicro)+' × '+pxstr(s.quote.priceUnits)+' '+cur+' · '+frDate(s.quote.date):'Cours à renseigner');
+  if(editable)html+=actions(btn('Achat','new-buy',s.id,'primary'),btn('Vente','new-sell',s.id,'soft'),btn('Dividende','new-dividend',s.id,'soft'));
+  html+=numbers(metric('Cours unitaire',s.quote?pxstr(s.quote.priceUnits)+' '+cur:'—'),
+   metric('Prix de revient unitaire',s.averageCostUnits===null?'—':pxstr(s.averageCostUnits)+' '+cur),
+   metric('Gain latent',signedMoney(s.unrealizedCents,cur),s.unrealizedCents,
+    s.unrealizedCents!==null&&s.costBasisCents>0?percentText(s.unrealizedCents/s.costBasisCents*100):''),
+   metric('Part des titres',s.weight===null?'—':percentText(s.weight*100)));
+  if(editable)html+=actions(btn('Saisir un cours','quote',s.id,'soft'),
+   p.positions.some(x=>x.id===s.id)?btn('Modifier la fiche','edit-position',s.id,'soft'):'');
+  html+='<div class="wd-card">'+pair('Quantité',qstr(s.quantityMicro))+pair('Coût des titres détenus',money(s.costBasisCents))+
+   pair('Gains réalisés',money(line.realizedCents))+pair('Dividendes reçus',money(line.dividendsCents))+
+   pair('Résultat cumulé',money(line.profitCents))+'<small>Depuis la reprise, hors frais non attribués au titre.</small></div>';
+  if(quotes.length)html+=fold('Cours enregistrés · '+quotes.length,
+    (quotes.length>1?'<div class="wd-chart">'+curve(quotes.map(q=>({date:q.date,a:q.priceUnits/100})),cur)+'</div>':'')+
+    quotes.reverse().map(q=>pair(frDate(q.date)+' · '+q.source,pxstr(q.priceUnits)+' '+cur)).join(''));
+  if(history.length)html+=fold('Opérations du titre · '+history.length,history.map(o=>
+    '<div class="wd-record"><span>'+e(labelType[o.type])+'<small>'+frDate(o.date)+'</small></span><b>'+operationLabel(o,cur)+'</b></div>').join(''));
+  const plan=s.strategy||{},months=(plan.dividendMonths||[]).map(m=>monthLabels[m-1]).filter(Boolean);
+  html+=fold('Classification et stratégie',pair('Symbole',s.symbol||'—')+pair('ISIN',s.isin||'—')+pair('Marché',s.marketMic||'—')+
+   pair('Secteur',s.sector||'—')+pair('Zone',s.geography||'—')+pair('Horizon',s.strategy?.horizon||'—')+
+   (plan.listing?pair('Code EODHD',plan.listing):'')+
+   (months.length?pair('Dividendes attendus',months.join(', ')):'')+
+   (plan.priceBelow?pair('Seuil bas',plan.priceBelow+' '+cur):'')+
+   (plan.priceAbove?pair('Seuil haut',plan.priceAbove+' '+cur):'')+
+   (Number(plan.maxWeight)>0?pair('Poids maximal',plan.maxWeight+' %'):'')+
+   (plan.thesis?'<p>'+e(plan.thesis)+'</p>':'')+
+   (editable?btn('Modifier la stratégie et les cours','strategy',s.id,'soft'):''));
+
+  return html;
  }
- const formHead=(name,desc)=>'<div class="w201-kicker">SAISIE CONTRÔLÉE</div><h2 class="w201-headline">'+e(name)+'</h2><p class="w201-muted">'+e(desc)+'</p>';
+ const formHead=(name,desc)=>'<h2 class="w201-headline">'+e(name)+'</h2><p class="w201-muted">'+e(desc)+'</p>';
  const fld=(label,name,value='',type='text',other='')=>'<label class="w201-field">'+e(label)+
   '<input name="'+e(name)+'" type="'+type+'" value="'+e(value)+'" '+other+'></label>';
  function pastView(){
@@ -732,18 +792,20 @@
     '<label class="w201-field">Type<select name="assetType">'+['Action','ETF','Fonds','Obligation','Crypto','Autre'].map(t=>'<option '+(s?.assetType===t?'selected ':'')+'value="'+t+'">'+t+'</option>').join('')+'</select></label>'+
     fld('Quantité initiale','quantity',s?String(s.quantityMicro/1e6):'','text','required inputmode="decimal"')+
     fld('Prix de revient unitaire ('+p.currency+')','cost',s?.costBasisCents===null?'':s?String(Math.round(s.costBasisCents*1e8/s.quantityMicro)/1e4):'','text','inputmode="decimal"')+
-    fld('ISIN (facultatif)','isin',s?.isin||'','text','maxlength="12"')+
+    fold('Identifiants et classement facultatifs',fld('ISIN (facultatif)','isin',s?.isin||'','text','maxlength="12"')+
     fld('Place MIC (facultatif)','mic',s?.marketMic||'','text','maxlength="4"')+
     fld('Secteur','sector',s?.sector||'','text','maxlength="60"')+
-    fld('Géographie','geography',s?.geography||'','text','maxlength="60"');
+    fld('Géographie','geography',s?.geography||'','text','maxlength="60"'));
   }else if(k==='quote'){
-   content=formHead('Cours manuel','Saisis un cours daté et sa source. Ce n’est pas un ordre en bourse.')+
+   const holding=p.catalog.find(x=>x.id===selected),quote=p.quotes?.[selected];
+   content=formHead('Cours manuel',holding?.name||'Saisis un cours daté et sa source.')+
+    (quote?'<div class="wd-card">'+pair('Dernier cours · '+frDate(quote.date),pxstr(quote.priceUnits)+' '+p.currency)+'</div>':'')+
     fld('Date du cours','date',date,'date','required')+
     fld('Prix unitaire ('+p.currency+')','price','','text','required inputmode="decimal"')+
     fld('Source / relevé','source','','text','required maxlength="100"')+
     '<label class="w201-field">Nature du cours<select name="kind"><option value="manuel">Manuel</option><option value="clôture">Clôture</option><option value="différé">Différé</option></select></label>';
   }else if(k==='strategy'){
-   content=formHead('Ma stratégie','Une information pour ton suivi ; aucune alerte automatique ni ordre.')+
+   content=formHead('Ma stratégie',(s?.name||'Titre')+' · Ces repères ne déclenchent ni alerte ni ordre.')+
     fld('Code EODHD, place incluse (facultatif)','listing',s?.strategy?.listing||'','text','placeholder="Ex. ABC.PA" maxlength="31"')+
     fld('Secteur','sector',s?.sector||'','text','maxlength="60"')+
     fld('Géographie','geography',s?.geography||'','text','maxlength="60"')+
@@ -756,8 +818,8 @@
      '<label><input type="checkbox" name="months" value="'+(i+1)+'" '+(s?.strategy?.dividendMonths?.includes(i+1)?'checked':'')+'>'+m+'</label>').join('')+'</fieldset>';
   }else if(k==='operation'||k==='past'){
    const original=selected.startsWith('edit:')?p.operations.find(o=>o.id===selected.slice(5)):null;
-   const def=original?.type||(selected.startsWith('sell:')?'sell':selected.startsWith('buy:')?'buy':'deposit');
-   content=formHead(original?'Corriger l’opération':'Nouvelle opération','Le journal est rejoué entièrement ; aucun virement bancaire n’est créé.')+
+   const def=original?.type||(selected.startsWith('sell:')?'sell':selected.startsWith('buy:')?'buy':selected.startsWith('dividend:')?'dividend':'deposit');
+   content=formHead(original?'Corriger l’opération':'Nouvelle opération','Enregistre une opération déjà effectuée. TRACE recalcule les soldes sans envoyer d’ordre ni de virement.')+
     '<label class="w201-field">Nature<select name="type" id="w201-type">'+Object.entries(labelType).map(([v,t])=>
      '<option value="'+v+'" '+(def===v?'selected':'')+'>'+t+'</option>').join('')+'</select></label>'+
     fld('Date','date',original?.date||(k==='past'?(E.evaluate(p).operations.at(-1)?.date||''):date),'date','required')+
@@ -813,12 +875,27 @@
  function draw(){
   if(!host)return;
   host.openSheet('Investissements · TRACE 2.0.2','<div class="w201" id="w201-root">'+
+   (screen.startsWith('form-')?'<div class="wd-context">'+e(pick().name)+' · '+e(pick().currency)+'</div>':'')+
    (error?'<p class="w201-error" role="alert">'+e(error)+'</p>':'')+html()+'</div>');
   const rootNode=document.querySelector('#w201-root');
   rootNode.querySelectorAll('[data-w201]').forEach(button=>button.addEventListener('click',()=>handle(button.dataset.w201,button.dataset.id||'')));
   rootNode.querySelector('#wr-year')?.addEventListener('change',event=>{year=Number(event.target.value);draw();});
+  rootNode.querySelector('#wd-filter')?.addEventListener('change',ev=>{
+   const kind=ev.target.value;
+   rootNode.querySelectorAll('.w201-listrow[data-kind]').forEach(row=>{row.hidden=!!kind&&row.dataset.kind!==kind;});
+  });
   const form=rootNode.querySelector('#w201-form');
   if(form)form.addEventListener('submit',event=>{event.preventDefault();submit(form).catch(ex=>showError(ex));});
+  const live=form?.querySelector('#wd-sum');
+  if(live){
+   const recalc=()=>{
+    try{
+     const sum=E.cents(form.elements.euro.value)+E.cents(form.elements.units.value);
+     live.textContent='Valeur du contrat · '+fmt(sum,pick().currency);
+    }catch{live.textContent='Complète les deux montants pour voir le total.';}
+   };
+   form.addEventListener('input',recalc);recalc();
+  }
   const type=form?.querySelector('#w201-type');
   if(type){
    const sync=()=>{const trade=['buy','sell'].includes(type.value);
@@ -1049,11 +1126,14 @@
   if(action==='manage'){if(own(pick()))host.manage?.(accountId);return;}
   if(action==='home'){screen='home';accountId='';selected='';draw();return;}
   if(action==='account'){filter='all';accountId=id||accountId;screen='positions';selected='';draw();return;}
-  if(action==='tab'){screen=id;selected='';draw();return;}
+  if(action==='tab'){screen=id;selected='';filter='all';draw();return;}
   if(action==='filter'){filter=id;draw();return;}
   if(action==='metric'){chartMode=id==='flows'?'flows':'value';draw();return;}
   if(action==='period'){if(!['1','3','6','12','all'].includes(id))return;chartPeriod=id;draw();return;}
   if(action==='position'){selected=id;screen='position';draw();return;}
+  if(action==='cancel'&&screen==='form-operation'&&/^(buy|sell|dividend):/.test(selected)){
+   selected=selected.slice(selected.indexOf(':')+1);screen='position';draw();return;
+  }
   if(action==='cancel'){screen=['form-past','form-integrate'].includes(screen)?'past':screen==='form-operation'?'operations':selected&&screen!=='form-statement'?'position':'positions';draw();return;}
   const p=load(pick()),a=pick();
   if(!own(a)||isLegacy(a))return showError(Error('Compte en consultation seule.'));
@@ -1072,8 +1152,8 @@
    if(['quote','strategy','edit-position'].includes(action))selected=id||selected;
    screen='form-'+action;draw();return;
   }
-  if(['new-operation','new-buy','new-sell','edit-operation'].includes(action)){
-   selected=action==='new-buy'?'buy:'+id:action==='new-sell'?'sell:'+id:
+  if(['new-operation','new-buy','new-sell','new-dividend','edit-operation'].includes(action)){
+   selected=action==='new-dividend'?'dividend:'+id:action==='new-buy'?'buy:'+id:action==='new-sell'?'sell:'+id:
     action==='edit-operation'?'edit:'+id:'';
    screen='form-operation';draw();return;
   }
@@ -1276,14 +1356,18 @@
  function chooseRows(d,items,title,manual=false){
   const list=manual?items.filter(x=>x.a.owner===d.viewer):items;
   const empty=manual?'Ajoute un compte à ton nom pour commencer.':'Vérifie le solde des cartes dans tes comptes bancaires.';
+  const grouped=!manual&&list.length>1&&title!=='Comptes à vérifier';
+  const total=grouped?convert(sumRows(list),unit,boardFx(d)):null;
+  const groupHeader=grouped?'<div class="wd-banner"><small>'+list.length+' comptes · '+e(unit)+'</small><strong>'+
+   (total===null?'À vérifier':e(fmt(total,unit)))+'</strong><span>Choisis un compte pour ouvrir sa fiche.</span></div>':'';
   const lines=list.map((row,i)=>{
    const a=row.a,amount=convert(row.value,unit,boardFx(d));
    const subtitle=manual?entryKind(row)[1]:(a.owner===d.viewer?'Moi':'Partenaire')+' · '+row.label;
    return '<button type="button" class="pat-choice" data-open-row="'+i+'"><i>'+patIcon(row.icon)+'</i>'+
     '<span><b>'+e(a.name||row.label)+'</b><small>'+e(subtitle)+' · '+e(a.currency||'CAD')+'</small></span>'+
-    (manual?'':'<strong>'+(row.value===null?'À vérifier':short(amount,unit))+'</strong>')+'<em aria-hidden="true">›</em></button>';
+    (manual?'':'<strong>'+(row.value===null?'À vérifier':fmt(amount,unit))+'</strong>')+'<em aria-hidden="true">›</em></button>';
   }).join('');
-  patDialog(title,(lines||'<p>'+empty+'</p>')+(manual?'<button type="button" id="patNew" class="w201-btn soft">+ Ajouter un compte</button>':''));
+  patDialog(title,groupHeader+(lines||'<p>'+empty+'</p>')+(manual?'<button type="button" id="patNew" class="w201-btn soft">+ Ajouter un compte</button>':''));
   document.querySelectorAll('[data-open-row]').forEach(el=>el.onclick=()=>{
    const row=list[Number(el.dataset.openRow)];
    if(manual)enterRow(d,row);else if(row.bank)d.openBank(row.a);else d.openAccount(row.a);
@@ -1422,7 +1506,7 @@
  }
  function priceDialog(){
   const entries=eligibleTitles(),session=priceSession;
-  patDialog('Cours de clôture','<p>Dans la fiche de chaque titre, ouvre « Classement, cours et stratégie » et indique le code EODHD exact avec sa place. Vérifie la devise et l’ISIN si disponible.</p>'+
+  patDialog('Cours de clôture','<p>Dans la fiche de chaque titre, ouvre « Classification et stratégie », puis « Modifier la stratégie et les cours ». Indique le code EODHD exact avec sa place. Vérifie la devise et l’ISIN si disponible.</p>'+
    entries.map(({a,s})=>pair(s.name,s.strategy.listing+' · '+a.currency)).join('')+
    (!entries.length?'<p>Aucun de tes titres n’a encore de code.</p>':'')+
    '<p>Une actualisation par jour tant que cette page reste ouverte, dans la limite de 20 codes. Seuls les codes et ta clé personnelle sont transmis à EODHD. La clé est oubliée au rechargement. Les cours plus récents sont enregistrés dans tes comptes et restent modifiables.</p>'+

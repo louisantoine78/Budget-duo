@@ -610,3 +610,64 @@
  #patOverview .pat-tools{grid-template-columns:repeat(2,minmax(0,1fr))}
  .pat-entry button{font-size:12px;gap:4px}
 }
+
+/* Account sheets only. Keep dashboard tiles independent of sheet styles. */
+.wd-name,.wd-actions,.wd-heading,.wd-attention,.wd-record{display:flex;align-items:center;gap:10px}
+.wd-name{margin:3px 0 14px}
+.wd-name i{display:grid;place-items:center;flex:none;width:42px;height:42px;border-radius:14px;background:#e1f0e7;color:#1b664f}
+.wd-name svg{width:22px;height:22px}
+.wd-name>div{min-width:0}
+.wd-name .w201-kicker{margin:0 0 3px;font-size:10px;letter-spacing:.08em}
+.wd-name .w201-headline{font-size:22px;overflow-wrap:anywhere;margin:0}
+.wd-banner,.wd-bank-grid,.wd-record,.wd-stock,.wd-card,.wd-numbers{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.wd-banner{background:linear-gradient(118deg,#103f39,#1c6154);color:white;display:grid;grid-template-columns:minmax(0,1fr);
+ gap:6px;padding:18px;border-radius:20px;margin-bottom:11px;text-align:left}
+.wd-banner>small,.wd-banner>span{font-size:12px;line-height:1.4;color:#d3f0e4}
+.wd-banner>strong{font-size:clamp(22px,6.8vw,31px);line-height:1.18;letter-spacing:-.04em;color:white}
+.wd-split{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));font-size:11px;color:#f4fff9;gap:8px;margin-top:6px}
+.wd-split span:last-child{text-align:right}
+.wd-split>div,.wd-weight{border-radius:9px;height:6px;overflow:hidden;background:#f3bd84;grid-column:1/-1}
+.wd-split i,.wd-weight i{display:block;background:#86e0bb;height:100%}
+.wd-note,.wd-info,.wd-context{font-size:12px;line-height:1.5;margin:9px 0 13px;color:#49665e;overflow-wrap:anywhere}
+.wd-context{font-weight:700;padding:8px 12px;background:#eaf3ec;border-radius:12px}
+.wd-note{font-weight:620;color:#8b5116}
+.wd-included,.wd-up{color:#147052!important}
+.wd-down{color:#ac4641!important}
+.wd-bank-grid,.wd-actions,.w201 .wd-numbers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
+.wd-bank-grid>div,.w201 .wd-numbers>div,.wd-card,.wd-chart,.wd-fold{border:1px solid #dee8df;border-radius:16px;background:#fffefa;padding:13px}
+.wd-bank-grid small,.wd-card small,.wd-chart small,.wd-record small,.w201 .wd-numbers small{display:block;font-size:12px;color:#547267;line-height:1.4}
+.wd-bank-grid b,.w201 .wd-numbers strong{display:block;color:#173f35;letter-spacing:-.03em;font-size:16px;margin-top:4px}
+.wd-actions{grid-template-columns:repeat(auto-fit,minmax(min(27%,130px),1fr))}
+.wd-actions button,.w201 .w201-tabs button{min-height:44px;font-size:12px;padding:8px 5px;white-space:normal;overflow-wrap:anywhere}
+.wd-actions button{width:100%;height:100%;border-radius:13px}
+.wd-actions .primary{background:#14634e}
+.wd-attention,.wd-heading,.wd-record{justify-content:space-between}
+.wd-attention{background:#fff3dd;border-radius:14px;padding:9px 12px;margin:8px 0;color:#75490e;font-size:12px;overflow-wrap:anywhere}
+.wd-attention button{flex:none}
+.wd-heading{margin:12px 0 7px;color:#183f37}
+.wd-heading .w201-btn{padding:5px;font-size:12px}
+.w201 .wd-stock{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);text-align:left;gap:9px;align-items:start;border-radius:16px}
+.wd-stock b,.wd-stock .w201-posvalue{font-size:14px;white-space:normal}
+.wd-stock small{font-size:11px;color:#4d6c62}
+.wd-weight{height:4px;background:#e4efe7}
+.wd-weight i{background:#409a80}
+.wd-card,.wd-chart,.wd-fold{margin:10px 0;font-size:13px;color:#224e41;overflow-wrap:anywhere}
+.wd-fold{padding:0 13px}
+.wd-fold>summary{cursor:pointer;font-weight:700;line-height:1.45;padding:14px 0}
+.wd-fold[open]{padding-bottom:10px}
+.wd-fold>.w201-section-title{flex-wrap:wrap}
+.wd-record{border-top:1px solid #e4ebe4;padding:10px 0;gap:7px;flex-wrap:wrap}
+.wd-record>span:first-child{flex:1;min-width:94px}
+.wd-record>span+span{text-align:right;max-width:55%}
+.wd-record .w201-btn{padding:5px 2px;font-size:12px}
+.wd-chart polyline{stroke:#248268}
+.wd-chart circle{fill:#248268}
+.wd-chart p{font-size:12px;font-weight:620;margin:5px 0}
+.w201 .w201-listrow[hidden]{display:none}
+.w201 .w201-listrow{overflow-wrap:anywhere;flex-wrap:wrap;gap:7px}
+.w201 .w201-listrow>span{flex:1;min-width:96px}
+.w201 .w201-listrow>strong{white-space:normal}
+.w201 .w201-field,.w201 .w201-muted,.w201 .w201-confirm{font-size:13px}
+.w201 .w201-btn{min-height:44px}
+.w201 .w201-footer{margin-top:12px}
+@media(max-width:370px){.wd-bank-grid>div,.w201 .wd-numbers>div{padding:10px 8px}.wd-bank-grid b,.w201 .wd-numbers strong{font-size:14px}}
