@@ -1,4 +1,4 @@
-(()=>{'use strict';window.__TRACE_BUILD__='5.37.22';window.__TRACE_PUBLIC_RELEASE__='2.0.2';
+(()=>{'use strict';window.__TRACE_BUILD__='5.37.23';window.__TRACE_PUBLIC_RELEASE__='2.0.2';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const now=new Date(),CM=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`;
 const money=v=>new Intl.NumberFormat('fr-CA',{style:'currency',currency:'CAD',maximumFractionDigits:0}).format(Number(v||0));
@@ -1429,11 +1429,22 @@ function openTraceAccountDetail(id,{householdView=false,onBack=null,fromWealth=f
    (t.status==='confirmed'?'Confirmée':'À vérifier')+'</small></span><strong>'+
    esc(display)+'</strong></div>';
  };
- openSheet(shortAccountLabel(a),
-  '<div class="trace-account-detail-hero"><span class="trace-account-detail-kicker">'+
+ const bankHeader=fromWealth?'<div class="wd-banner"><small>'+esc(accountType(a)==='card'?'Carte de crédit':'Compte courant')+
+   ' · '+esc(currency)+' · '+esc(shortMemberName(a.owner))+'</small><strong>'+esc(traceAccountNative(a))+'</strong>'+
+   '<span>'+(reconcile?'Dernier rapprochement le '+esc(reconcile.date.split('-').reverse().join('/')):'Aucun rapprochement enregistré')+
+   (currency==='CAD'?'':' · '+traceAccountCAD(a))+'</span></div>':'<div class="trace-account-detail-hero"><span class="trace-account-detail-kicker">'+
   esc(traceAccountTitle(a))+' · '+esc(currency)+' · '+esc(a.country||'Pays à définir')+(a.archived?' · Archivé':'')+'</span>'+
-  '<strong>'+esc(traceAccountNative(a))+'</strong><small>'+traceAccountCAD(a)+'</small></div>'+
+  '<strong>'+esc(traceAccountNative(a))+'</strong><small>'+traceAccountCAD(a)+'</small></div>';
+ const baseline=fromWealth&&reconcile?I.exactMoney(reconcile.actualBalance):null;
+ const balance=fromWealth?accountEstimate(a):null;
+ const delta=baseline!==null&&Number.isFinite(balance)?(Math.round(balance*100)-Math.round(baseline*100))/100:null;
+ const comparison=delta===null?'':'<div class="wd-bank-grid"><div><small>Dernier solde signé</small><b>'+
+   esc(I.money(baseline,currency))+'</b></div><div><small>Variation du solde</small><b>'+
+   (delta>0?'+':'')+esc(I.money(delta,currency))+'</b></div></div>'+
+   (accountType(a)==='card'?'<p class="wd-info">Une dette est négative. Une variation positive réduit la dette ou augmente l’avoir.</p>':'');
+ openSheet(shortAccountLabel(a),bankHeader+comparison+
   (fromWealth&&a.owner===me?'<button type="button" class="primary full" id="patBankValue">Rapprocher le solde</button>':'')+
+  (fromWealth?'<details class="wd-fold"><summary>Informations et liens</summary>':'')+
   '<div class="trace-account-detail-section-title">Informations du compte</div>'+
   '<div class="trace-account-detail-info">'+
   '<div><span>Compte</span><b>'+esc(shortAccountLabel(a))+'</b></div>'+
@@ -1444,6 +1455,7 @@ function openTraceAccountDetail(id,{householdView=false,onBack=null,fromWealth=f
     related.map(x=>shortAccountLabel(x)).join(', '):'Aucun lien indiqué')+'</b></div>'+
   '<div><span>Dernier rapprochement</span><b>'+esc(reconcile?.date||'À effectuer')+'</b></div>'+
   '</div>'+
+  (fromWealth?'</details>':'')+
   traceAccountBankProofNotice(a,reconcile?.date||null)+
   traceDeferredAccountReview(a)+
   traceDeferredPurchaseForm(a)+
@@ -5794,24 +5806,24 @@ const nativeMoney=(v,currency)=>window.TraceInternational.money(v,currency);
 function openSavingsAccount(account){
  const ledger=savingsLedger(account),ready=ledger.configured,currency=window.TraceInternational.currency(account),
   editable=account.owner===me,opList=ledger.movements.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+ const flow=t=>window.TraceInternational.amountOnInvestment(t,account,state.accounts.find(a=>a.id===t.accountId));
+ const sum=kind=>opList.filter(t=>t.type===kind).reduce((n,t)=>n+Math.round(flow(t)*100),0)/100;
+ const field=(title,n)=>'<div><small>'+title+'</small><b>'+(Number.isFinite(n)?nativeMoney(n,currency):'—')+'</b></div>';
  openSheet(account.name,
-  '<div class="settings-hero"><span class="pico large">'+uiIcon('chart')+'</span><div><b>'+
-   (ledger.reviewRequired?'Mouvement à vérifier':ready?nativeMoney(ledger.value,currency):'Solde à configurer')+'</b>'+
-   '<small>'+esc(account.productLabel||account.type)+' · '+(ready?'Estimation depuis '+esc(account.openingDate):'Date et solde de référence nécessaires')+'</small></div></div>'+
-  '<div class="empty-note">Le solde estimé évolue uniquement avec les virements confirmés depuis ton compte courant. Les rendements, intérêts et frais éventuels ne sont pas connus automatiquement.</div>'+
-  (ready?'<div class="trace-stat-grid"><div><small>Solde initial</small><b>'+nativeMoney(ledger.base,currency)+'</b></div>'+
-   '<div><small>Virements nets</small><b>'+nativeMoney(ledger.net,currency)+'</b></div></div>':'')+
-  (currency!=='CAD'?'<p class="trace-intl-help">'+(ledger.hasFx?
-   'Équivalent indicatif '+nativeMoney(ledger.cad,'CAD')+' · taux du '+esc(ledger.fxDate||''):
-   'Conversion CAD indisponible : aucun taux daté et sourcé utilisable.')+'</p>':'')+
-  (editable?'<button class="primary full" id="savingsReferenceEdit">'+(ready?'Modifier le solde de référence':'Configurer le solde initial')+'</button>':
+  '<div class="wd-banner"><small>'+esc(account.productLabel||account.type)+' · '+esc(currency)+' · '+esc(shortMemberName(account.owner))+
+   '</small><strong>'+(ledger.reviewRequired?'Mouvement à vérifier':ready?nativeMoney(ledger.value,currency):'Solde à configurer')+'</strong>'+
+   '<span>'+(ready?'Depuis le '+esc(account.openingDate.split('-').reverse().join('/')):'Indique ton solde à une date de référence.')+
+   (ready&&currency!=='CAD'?(ledger.hasFx?' · ≈ '+nativeMoney(ledger.cad,'CAD')+' au '+esc(ledger.fxDate||''):' · conversion indisponible'):'')+'</span></div>'+
+  (ready?'<div class="wd-bank-grid">'+field('Solde de départ',ledger.base)+field('Virements nets',ledger.net)+
+    field('Versements',ledger.reviewRequired?null:sum('external_transfer'))+field('Retraits',ledger.reviewRequired?null:sum('external_refund'))+'</div>':'')+
+  '<p class="wd-info">Seuls les virements confirmés après la date de référence font évoluer ce solde. Pour inclure les intérêts ou les frais, actualise la référence avec ton relevé.</p>'+
+  (editable?'<button class="primary full" id="savingsReferenceEdit">'+(ready?'Actualiser le solde de référence':'Configurer le solde initial')+'</button>':
    '<p class="trace-intl-help">Compte du partenaire · consultation seule</p>')+
   (editable&&currency!=='CAD'?'<button class="secondary full" id="savingsExchangeRate" style="margin-top:8px">Taux indicatif · '+currency+' / CAD</button>':'')+
-  '<div class="section-head"><h2>Virements liés</h2></div>'+
+  '<div class="section-head"><h2>Virements liés · '+opList.length+'</h2></div>'+
   (opList.length?opList.map(t=>'<button type="button" class="trace-list-btn" '+(!editable?'disabled ':'')+'data-savings-link="'+esc(t.id)+'"><span><b>'+
    esc(t.name)+'</b><small>'+esc(t.date)+' · '+esc(shortAccountLabel(state.accounts.find(a=>a.id===t.accountId)))+
-   ' · Voir l’opération</small></span><b>'+esc(t.type==='external_transfer'?'+':'−')+
-   nativeMoney(window.TraceInternational.amountOnInvestment(t,account,state.accounts.find(a=>a.id===t.accountId)),currency)+'</b></button>').join(''):
+   (editable?' · Voir l’opération':'')+'</small></span><b>'+(flow(t)===null?'À vérifier':(t.type==='external_transfer'?'+':'−')+nativeMoney(flow(t),currency))+'</b></button>').join(''):
    '<div class="empty-note">Aucun virement lié après le solde de référence. Pour un virement déjà enregistré, ouvre-le dans Activité et sélectionne ce compte d’épargne.</div>')+
   (editable?'<button class="secondary full" id="savingsManage">Gérer le compte</button>':'')+
   '<button class="secondary full" id="savingsReturn">Fermer</button>'+traceFeedback());
@@ -5860,14 +5872,17 @@ function openInvestmentAccount(account){
  const currency=account.currency||'CAD';
  const ops=state.investmentOperations.filter(o=>o.accountId===account.id).sort((a,b)=>String(b.date).localeCompare(String(a.date)));
  openSheet(account.name,
-  '<div class="settings-hero"><span class="pico large">'+uiIcon('chart')+'</span><div><b>'+nativeMoney(p.value,currency)+'</b><small>Valorisation saisie · '+esc(currency)+(p.hasFx?' · '+money(p.cad)+' CAD':' · taux CAD à renseigner')+'</small></div></div>'+
-  '<div class="trace-stat-grid"><div><small>Versements nets</small><b>'+nativeMoney(p.contributions,currency)+'</b></div><div><small>Performance estimée</small><b class="'+(p.performance>=0?'trace-positive':'')+'">'+nativeMoney(p.performance,currency)+'</b></div><div><small>Espèces</small><b>'+nativeMoney(p.cash,currency)+'</b></div><div><small>Titres</small><b>'+nativeMoney(p.securities,currency)+'</b></div></div>'+
+  '<div class="wd-banner"><small>'+esc(account.productLabel||account.type)+' · '+esc(currency)+' · '+esc(shortMemberName(account.owner))+
+   '</small><strong>'+nativeMoney(p.value,currency)+'</strong><span>Dernière opération · '+esc(ops[0]?.date||'—')+
+   (currency==='CAD'?'':p.hasFx?' · ≈ '+money(p.cad)+' CAD':' · conversion à vérifier')+'</span></div>'+
+  '<div class="wd-bank-grid">'+[['Titres',p.securities],['Espèces',p.cash],['Versements nets',p.contributions],['Écart avec le net versé',p.performance],
+   ['Dividendes',p.dividends],['Gains réalisés',p.realized]].map(([name,value])=>'<div><small>'+name+'</small><b>'+nativeMoney(value,currency)+'</b></div>').join('')+'</div>'+
   (account.owner===me?'<button class="primary full" id="invAddOperation">+ Ajouter une opération</button>'+
   '<button class="secondary full" id="invExchangeRate" style="margin-top:8px">Conversion CAD · '+(p.hasFx?p.fx.toFixed(4):'taux à récupérer')+' · '+(account.fxAutoUpdate===false?'manuel':'auto')+'</button>'+'<button class="secondary full" id="patLegacyManage">Gérer le compte</button>':'<p>Compte du partenaire · consultation seule</p>')+
   '<div class="section-head"><h2>Positions</h2></div>'+
-  (p.positions.length?p.positions.map(x=>'<div class="trace-list-btn"><span><b>'+esc(x.symbol)+'</b><small>'+x.quantity+' titres · dernier cours '+nativeMoney(x.price,currency)+'</small></span><b>'+nativeMoney(x.value,currency)+'</b></div>').join(''):'<div class="empty-note">Aucun titre. Commence par enregistrer un versement, puis un achat.</div>')+
+  (p.positions.length?p.positions.map(x=>'<details class="wd-fold"><summary>'+esc(x.symbol)+' · '+nativeMoney(x.value,currency)+'</summary><p>'+x.quantity+' titres · cours '+nativeMoney(x.price,currency)+'</p><p>Coût restant · '+nativeMoney(x.cost,currency)+'</p><p>Gain latent · '+nativeMoney(x.unrealized,currency)+'</p></details>').join(''):'<div class="empty-note">Aucun titre. Commence par enregistrer un versement, puis un achat.</div>')+
   '<div class="section-head"><h2>Mouvements</h2></div>'+
-  (ops.length?ops.map(o=>'<button class="trace-list-btn" type="button" data-inv-op="'+esc(o.id)+'"><span><b>'+esc(({deposit:'Versement',withdrawal:'Retrait',buy:'Achat',sell:'Vente',dividend:'Dividende',fee:'Frais',quote:'Cours saisi'})[o.type]||o.type)+' '+esc(o.symbol||'')+'</b><small>'+esc(o.date)+' · Modifier ›</small></span><strong>'+nativeMoney(['buy','sell','quote'].includes(o.type)?Number(o.quantity||0)*Number(o.unitPrice||0)||Number(o.unitPrice||0):o.amount,currency)+'</strong></button>').join(''):'<div class="empty-note">Aucun mouvement.</div>')+traceFeedback());
+  (ops.length?ops.map(o=>'<button class="trace-list-btn" type="button" data-inv-op="'+esc(o.id)+'"><span><b>'+esc(({deposit:'Versement',withdrawal:'Retrait',buy:'Achat',sell:'Vente',dividend:'Dividende',fee:'Frais',quote:'Cours saisi'})[o.type]||o.type)+' '+esc(o.symbol||'')+'</b><small>'+esc(o.date)+(account.owner===me?' · Modifier ›':'')+'</small></span><strong>'+nativeMoney(['buy','sell','quote'].includes(o.type)?Number(o.quantity||0)*Number(o.unitPrice||0)||Number(o.unitPrice||0):o.amount,currency)+'</strong></button>').join(''):'<div class="empty-note">Aucun mouvement.</div>')+traceFeedback());
  if(account.owner!==me){$$('[data-inv-op]').forEach(btn=>btn.disabled=true);return;}
  $('#patLegacyManage').onclick=()=>openInvestmentAccountManage(account);
  $('#invAddOperation').onclick=()=>openInvestmentOperation(account);
@@ -6257,7 +6272,7 @@ window.Trace201Host=Object.freeze({
   return{active:true,viewer:me,scope:wealthScope,identity:household.id+'|'+session.user.id,
    accounts,operations:state.investmentOperations.filter(o=>ids.has(o.accountId))};
  },
- openSheet,
+ openSheet(title,html){openSheet(title==='Investissements · TRACE 2.0.2'?'Patrimoine':title,html);},
  close:closeSheet,
  manage(id){
   const account=this.context().accounts.find(a=>a.id===id);

@@ -71,9 +71,9 @@ test('version, assets, consolidated wealth dashboard, live host bridge and conse
  const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
  const main=fs.readFileSync(path.join(root,'v5-app-5.37.0.js'),'utf8');
  const version=JSON.parse(fs.readFileSync(path.join(root,'trace-version.json'),'utf8'));
- assert.equal(version.build,'5.37.22');
+ assert.equal(version.build,'5.37.23');
  assert.ok(version.release.includes('2.0.2'));
- assert.ok(main.includes("window.__TRACE_BUILD__='5.37.22'"));
+ assert.ok(main.includes("window.__TRACE_BUILD__='5.37.23'"));
  assert.match(html,/id="patOverview"/);
  assert.ok(html.includes('trace-wealth-201-engine.js?v=2.0.2'));
  assert.ok(html.includes('trace-wealth-201.js?v=2.0.2'));
@@ -403,14 +403,14 @@ test('TRACE 2.0.2 release stamp, runtime and investment assets remain aligned',(
  const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
  const app=fs.readFileSync(path.join(root,'v5-app-5.37.0.js'),'utf8');
  const ui=fs.readFileSync(path.join(root,'trace-wealth-201.js'),'utf8');
- assert.equal(version.build,'5.37.22');
+ assert.equal(version.build,'5.37.23');
  assert.ok(version.release.startsWith('TRACE 2.0.2'));
- assert.ok(app.includes("window.__TRACE_BUILD__='5.37.22';window.__TRACE_PUBLIC_RELEASE__='2.0.2';"));
- assert.ok(html.includes('<meta name="trace-build" content="5.37.22">'));
+ assert.ok(app.includes("window.__TRACE_BUILD__='5.37.23';window.__TRACE_PUBLIC_RELEASE__='2.0.2';"));
+ assert.ok(html.includes('<meta name="trace-build" content="5.37.23">'));
  for(const asset of ['trace-wealth-201.css','trace-wealth-201-engine.js','trace-wealth-201.js']){
-  assert.ok(html.includes(asset+'?v='+(asset==='trace-wealth-201.js'?'2.0.2.6':asset==='trace-wealth-201.css'?'2.0.2.9':'2.0.2.2')),'Missing cache-bust: '+asset);
+  assert.ok(html.includes(asset+'?v='+(asset==='trace-wealth-201.js'?'2.0.2.7':asset==='trace-wealth-201.css'?'2.0.2.10':'2.0.2.2')),'Missing cache-bust: '+asset);
  }
- assert.ok(html.includes('v5-app-5.37.0.js?v=5.37.22'));
+ assert.ok(html.includes('v5-app-5.37.0.js?v=5.37.23'));
  assert.ok(ui.includes("host.openSheet('Investissements · TRACE 2.0.2'"));
 });
 
@@ -484,12 +484,12 @@ test('CSP-safe production bridge connects real investment module without inline 
  assert.match(html,/Content-Security-Policy/);
  assert.match(html,/script-src 'self' https:\/\/cdn\.jsdelivr\.net/);
  assert.doesNotMatch(html,/script-src[^;"]*'unsafe-inline'/);
- assert.ok(html.includes('trace-wealth-201.js?v=2.0.2.6'));
+ assert.ok(html.includes('trace-wealth-201.js?v=2.0.2.7'));
  assert.ok(!html.includes('window.TraceWealth201?.connect(window.Trace201Host)'));
  assert.ok(js.includes('if(root.Trace201Host)api.connect(root.Trace201Host);'));
  assert.ok(app.includes('window.Trace201Host=Object.freeze({'));
- assert.ok(html.indexOf('src="v5-app-5.37.0.js?v=5.37.22"')<
-   html.indexOf('src="trace-wealth-201.js?v=2.0.2.6"'));
+ assert.ok(html.indexOf('src="v5-app-5.37.0.js?v=5.37.23"')<
+   html.indexOf('src="trace-wealth-201.js?v=2.0.2.7"'));
  assert.ok(!js.includes('createClient('));
  assert.ok(!js.includes('localStorage'));
 });
@@ -864,4 +864,37 @@ test('Projection uses effective annual rate with deposits at month end and honou
  assert.equal(E.project(10000,0,5,5),12763);
  assert.equal(E.project(10000,0,-5,5),7738);
  assert.throws(()=>E.project(10000,10,5,100));
+});
+
+test('Account sheets use real balances and distinguish debt, assets, missing prices and read-only access',()=>{
+ const prior=global.document;
+ let html;
+ const a=acct(),b={...a,id:'loan',currency:'CAD',type:'Placement sur relevé',productKind:'debt',name:'Test <b>'};
+ a.investments201=started();
+ b.investments201=W.blank(b);
+ b.investments201.snapshots=['2025-01-01','2025-03-01'].map((date,i)=>({date,confirmed:true,netCents:0,valueCents:100000-i*10000,source:'Test'}));
+ const partner={...b,id:'house',owner:'partner',productKind:'property',investments201:{...b.investments201,id:'house',owner:'partner'}};
+ global.document={querySelector(){return {querySelectorAll(){return [];},querySelector(){return null;}};}};
+ try{
+  W.connect({context:()=>({active:true,viewer:'la',accounts:[a,b,partner],operations:[]}),
+   openSheet(t,h){html=h;},save(){throw Error('Unexpected write');}});
+  W.open(a.id);
+  assert.match(html,/cours à compléter/);
+  assert.match(html,/Gain inconnu/);
+  assert.doesNotMatch(html,/data-w201="reconcile"/);
+  a.investments201=E.setQuote(a.investments201,'line-a',{date:'2026-11-05',priceUnits:E.price('55'),source:'Test'});
+  W.open(a.id);
+  assert.match(html,/310,00/);assert.match(html,/Titres 110,00/);assert.match(html,/Espèces 200,00/);
+  assert.match(html,/\+10,00/);
+  assert.match(html,/data-w201="reconcile"/);
+  W.open(b.id);
+  assert.match(html,/Capital restant dû/);
+  assert.match(html,/Inclus dans le patrimoine · -900,00/);
+  assert.match(html,/wd-up">-100,00/);
+  assert.doesNotMatch(html,/Test <b>|Versements nets/);
+  W.open(partner.id);
+  assert.match(html,/Valeur estimée du bien/);
+  assert.match(html,/wd-down">-100,00/);
+  assert.doesNotMatch(html,/data-w201="statement"|data-w201="manage"/);
+ }finally{global.document=prior;}
 });

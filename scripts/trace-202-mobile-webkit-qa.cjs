@@ -265,8 +265,15 @@ async function journalQA(page,label){
  await act('new-operation');await fill({type:'dividend',date:'2024-03-23',securityId:id,units:'10',perUnit:'0,75'});await save();
  await act('new-operation');await fill({type:'sell',date:'2024-03-24',securityId:id,quantity:'4',unitPrice:'23'});await save();
  await assertLayout(page,label,'investment-ledger');
- await act('tab','positions');await act('position');await act('quote');
+ await page.selectOption('#wd-filter','dividend');
+ assert.equal(await page.locator('.w201-listrow:visible').count(),1);
+ await act('tab','positions');await act('position');
+ await act('new-dividend');
+ assert.equal(await page.locator('#w201-type').inputValue(),'dividend');
+ assert.equal(await page.locator('[name="securityId"]').inputValue(),id);
+ await act('cancel');await act('quote');
  await fill({date:'2024-11-02',price:'25',source:'Test'});await save();
+ assert.match(await page.locator('.wd-card').first().innerText(),/7,50/);
  await act('strategy');await page.locator('[name="months"]').first().check();await save();
  await act('tab','positions');await act('tab','analysis');await page.selectOption('#wr-year','2024');
  await page.locator('summary').first().tap();
@@ -284,6 +291,10 @@ async function journalQA(page,label){
  await page.evaluate(()=>TraceWealth201.open('a1'));await act('statement');
  await fill({net:'135',value:'125',source:'Test'});await page.check('[name="approved"]');await save();
  assert.equal(await page.evaluate(()=>TraceWealth201.netWorthBridge(journalFixture[1]).nativeCents),12500);
+ await page.locator('[data-w201="statement"][data-id=""]').tap();
+ await fill({date:'2021-01-01',net:'90',value:'95',source:'Test'});await page.check('[name="approved"]');await save();
+ assert.equal(await page.locator('.wd-chart circle').count(),2);
+ await assertLayout(page,label,'statement-history');
  await page.evaluate(()=>TraceWealth201.openBalance());
  await assertLayout(page,label,'couple-balance');
  assert.match(await page.locator('#w201-root').innerText(),/Partenaire/);
@@ -467,6 +478,7 @@ async function run(){
     await page.locator('[data-w201="insurance"]').tap();
     await page.locator('#w201-form input[name="euro"]').fill('273,01');
     await page.locator('#w201-form input[name="units"]').fill('277,40');
+    assert.match(await page.locator('#wd-sum').innerText(),/550,41/);
     await page.locator('#w201-form input[name="date"]').fill('2026-11-04');
     await page.locator('#w201-form input[name="source"]').fill('BNP fictif');
     await page.locator('#w201-form input[name="approved"]').check();
