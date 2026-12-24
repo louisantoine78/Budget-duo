@@ -768,3 +768,5 @@
 .t26-who input:checked+span{background:#fff;box-shadow:0 1px 5px #163c3020;color:#145843}
 .t26-who input:focus-visible+span{outline:2px solid #20664c}
 #traceDayNotice{white-space:normal;text-align:center}
+#tq-drafts[data-has-transactions="false"]~.trace-review-account-label,
+#tq-drafts[data-has-transactions="false"]:not(:empty)~#importPendingTransactions{display:none!important}

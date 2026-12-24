@@ -1051,7 +1051,7 @@ function openHomeReviewAccount(id){
   $$('[data-home-review-tx]').forEach(b=>b.onclick=()=>editTransaction(b.dataset.homeReviewTx,true));
   return;
  }
- showTab('import');window.TraceImportCalendar?.selectAccount?.(id);
+ window.TraceImportCalendar?.selectAccount?.(id);openTraceImportWorkspace(row.csvReview?'monthly':'daily');
 }
 function renderHomeReview(){
  const rows=homeReviewAccounts(),active=new Set(visibleBankAccounts(me).map(a=>a.id)),
@@ -1065,7 +1065,7 @@ function renderHomeReview(){
  const root=$('#homeReviewAccounts'),heading=$('#t26-accounts'),link=$('#t26-pending');
  const couple=homeScope==='couple',todo=total||ocrToReview,shown=couple?rows.filter(r=>r.total||r.unresolved):rows;
  if(link){
-  link.hidden=!total;
+  link.hidden=rows.filter(r=>r.total).length<2;
   link.textContent=total+' à vérifier ›';
  }
  if(heading){
@@ -1076,8 +1076,12 @@ function renderHomeReview(){
  if(tab?.dataset)tab.dataset.reviewCount=total?String(total):'';
  const drafts=$('#tq-drafts');
  if(drafts){
-  drafts.innerHTML=rows.filter(x=>x.drafts).map(x=>'<button class="tq-pending" data-tq-review="'+esc(x.id)+'">'+esc(x.name)+' · '+x.drafts+' à vérifier ›</button>').join('');
+  const csv=rows.reduce((n,x)=>n+x.csvReview,0);
+  drafts.dataset.hasTransactions=String(rows.some(x=>x.existing));
+  drafts.innerHTML=rows.filter(x=>x.drafts).map(x=>'<button class="tq-pending" data-tq-review="'+esc(x.id)+'">'+esc(x.name)+' · '+x.drafts+' à vérifier ›</button>').join('')+
+   (csv?'<button type="button" class="tq-pending" id="t26-csv">CSV · '+csv+' à vérifier ›</button>':'');
   drafts.querySelectorAll('[data-tq-review]').forEach(btn=>btn.onclick=()=>openHomeReviewAccount(btn.dataset.tqReview));
+  if(csv)$('#t26-csv').onclick=()=>openTraceImportWorkspace('monthly');
  }
  if(!root)return;
  root.hidden=couple&&!todo;
