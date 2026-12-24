@@ -1,4 +1,4 @@
-(()=>{'use strict';window.__TRACE_BUILD__='5.37.26';window.__TRACE_PUBLIC_RELEASE__='2.0.2';
+(()=>{'use strict';window.__TRACE_BUILD__='5.37.27';window.__TRACE_PUBLIC_RELEASE__='2.0.2';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const now=new Date(),CM=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`;
 const money=v=>new Intl.NumberFormat('fr-CA',{style:'currency',currency:'CAD',maximumFractionDigits:0}).format(Number(v||0));
@@ -3461,7 +3461,7 @@ function editSmartBankMovement(t,requestedKind='',initialDraft=null){
    if(id==='friend_reimbursement')renderFriendLinks();
    window.TraceMovementQuestions?.mount?.($('#smartMovementQuestions'),{
     accountType:accountType(state.accounts.find(a=>a.id===$('#smartMovementFrom').value)),
-    direction,selected:id,allowed:U.kindsFor(accountType(state.accounts.find(a=>a.id===$('#smartMovementFrom').value)),direction).map(k=>k.id),
+    direction,name:$('#smartMovementName').value,selected:id,allowed:U.kindsFor(accountType(state.accounts.find(a=>a.id===$('#smartMovementFrom').value)),direction).map(k=>k.id),
     onChoose:kind=>{
      const choice=$('#smartMovementType');
      if(![...choice.options].some(o=>o.value===kind))return;
@@ -3499,7 +3499,7 @@ function editSmartBankMovement(t,requestedKind='',initialDraft=null){
   if(destinations.some(a=>a.id===oldTarget))target.value=oldTarget;
   sync();
  };
- ['#smartMovementAmount','#smartMovementDate','#smartMovementFriends','#smartMovementPartner']
+ ['#smartMovementName','#smartMovementAmount','#smartMovementDate','#smartMovementFriends','#smartMovementPartner']
    .forEach(id=>$(id).addEventListener('input',sync));
  $('#smartMovementFrom').addEventListener('change',refreshAllowed);
  $('#smartMovementCategory').addEventListener('change',sync);
@@ -4684,22 +4684,31 @@ function suggestImportCategory(t){
  if(available(t.categoryId))return{categoryId:t.categoryId,reason:'Catégorie conservée'};
  const norm=normalizedMerchant(t.name);
  if(!norm)return{categoryId:'',reason:'Catégorie à choisir'};
- // Personal learning: confirmed selections for this merchant take priority.
- const matches=state.transactions.filter(x=>x.id!==t.id&&x.status==='confirmed'&&
-   (x.type==='refund'?'expense':x.type==='income'?'income':'expense')===target&&available(x.categoryId)&&
-   normalizedMerchant(x.name)===norm);
- if(matches.length){
-  const totals=new Map();
-  matches.forEach(x=>totals.set(x.categoryId,(totals.get(x.categoryId)||0)+1));
-  const best=[...totals].sort((a,b)=>b[1]-a[1])[0];
-  return{categoryId:best[0],reason:'Déjà choisi pour ce commerçant'};
+ // Learn from this account's approved corrections only. Recognize merchant
+ // prefixes without weakening the separate transaction matching safeguards.
+ if(t.accountId){
+  const key=name=>normalizedMerchant(name).replace(/^achat (?:preautorise |par carte |debit )?/,'').trim();
+  const merchant=key(t.name);
+  if(merchant.length>=4&&!/^(?:paiement|retrait|virement|interac|depot direct|achat|remboursement|transaction)$/.test(merchant)){
+   const original=new Map((state.smartImports||[]).filter(d=>d.kind==='smart_draft'&&d.status==='done'&&
+    d.accountId===t.accountId&&d.transactionId&&d.raw?.includes(' | ')).map(d=>[d.transactionId,key(d.raw.split(' | ')[0])]));
+   const matches=state.transactions.filter(x=>x.id!==t.id&&x.status==='confirmed'&&x.accountId===t.accountId&&
+    x.type===(t.type==='refund'?'refund':target)&&available(x.categoryId)&&
+    (key(x.name)===merchant||original.get(x.id)===merchant))
+    .sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,3);
+   if(matches.length){
+    const same=matches.every(x=>x.categoryId===matches[0].categoryId);
+    return same?{categoryId:matches[0].categoryId,reason:'Ton choix précédent sur ce compte'}:
+     {categoryId:'',reason:'Plusieurs catégories utilisées, à toi de choisir'};
+   }
+  }
  }
  // High precision patterns, limited to active categories. Unknown merchants are not guessed.
  const rules=target==='income'?
   [{re:/\b(salaire|payroll|paie|paycheck|paye)\b/,id:'salary'},
    {re:/\b(prime|bonus employeur)\b/,id:'bonus'}]:
   [
-   {re:/\b(gourmet frutti|fruiterie|epicerie|supermarche|provigo|metro|iga|costco|maxi|loblaws|super c|boulangerie|fromagerie|march[eé])\b/,id:'groceries'},
+   {re:/\b(gourmet frutti|fruiterie|epicerie|supermarche|market basket|trader joe|provigo|metro|iga|costco|maxi|loblaws|super c|boulangerie|fromagerie|march[eé])\b/,id:'groceries'},
    {re:/\b(resto|restaurant|mcdonald|mc donald|burger|pizzeria|pizza|rotisserie|sushi|subway|a&w|tim hortons|ubereats|uber eats|doordash|skipthe|comptoir de mamie)\b/,id:'restaurants'},
    {re:/\b(boutique courir|courir montre|running room|decathlon|sport experts|sporting life)\b/,id:'sport'},
    {re:/\b(opus|stm|exo|metrobus|chron[o-]?recharge|transport collectif)\b/,id:'transport'},

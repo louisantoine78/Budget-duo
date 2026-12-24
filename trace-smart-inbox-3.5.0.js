@@ -28,6 +28,7 @@ function proposedType(row,accountId=account){
   if(row.bankDirection==='out'&&window.TraceImportGuide.genericCardPaymentLabel(name))return'expense';
   return window.TraceImportGuide.suggest('card',row.type,name)||'unknown';
  }
+ if(a?.type==='checking'&&window.TraceImportGuide.scenario?.(name))return 'unknown';
  if(a?.type==='checking'&&/paiement.{0,100}(?:mastercard|visa|carte de credit|odyssee|world elite)|(?:mastercard|visa).{0,80}paiement/.test(name))return'transfer';
  if(/virement|interac|transfert|remboursement|versement/.test(name))return'unknown';
  if(/salaire|payroll|paie\s|depot direct/.test(name))return'income';
@@ -216,7 +217,7 @@ function rowForm(d,bank,accounts,known,expanded=false){
  const nativeMoney=value=>nativeCurrency==='CAD'?money(value):
   window.TraceInternational?.money?.(value,nativeCurrency)||String(value)+' '+nativeCurrency;
  const title=esc(d.name),
-  amount=d.amount===null?(d.suggestedAmount?'OCR : '+nativeMoney(d.suggestedAmount):'À vérifier'):nativeMoney(d.amount),
+  amount=d.amount===null?(d.suggestedAmount?'À vérifier · '+nativeMoney(d.suggestedAmount):'À vérifier'):nativeMoney(d.amount),
   flag=d.needsAmountReview?'Montant incertain':known?'À confirmer':'Date à préciser';
  if(!known){
   return '<article class="trace-smart-draft trace-smart-undated" data-smart-id="'+esc(d.id)+'">'+
@@ -236,11 +237,11 @@ function rowForm(d,bank,accounts,known,expanded=false){
   t=cardRepayment?'card_payment':
    bank.type==='card'&&d.bankDirection==='out'&&guided.genericCardPaymentLabel(d.name)?'expense':
    guided.suggest(bank.type,rawType,d.name),
-  direction=guided.direction(t||rawType,bank.type,d.name),
+  direction=d.bankDirection||(guided.scenario?.(d.name)?'':guided.direction(t||rawType,bank.type,d.name)),
   supported=guided.all(bank.type,direction),
   paymentEvidence=bank.type==='card'&&(t==='card_payment_received'||guided.cardStatementSettlementLabel(d.name));
  const suggestion=['expense','income','refund'].includes(t)?bridge().suggestImportCategory({
-  name:d.name,type:t,amountCAD:d.amount,categoryId:d.categoryId||''
+  accountId:bank.id,name:d.name,type:t,amountCAD:d.amount,categoryId:d.categoryId||''
  }):'';
  const suggestionCat=suggestion?bridge().importCategoryOptions(t).find(c=>c.id===suggestion):null;
  const M=window.TraceMovement,initialFamily=M.family(t),types=M.choices(initialFamily)
@@ -270,7 +271,7 @@ function rowForm(d,bank,accounts,known,expanded=false){
     '<div class="trace-smart-dedup-feedback" role="status"></div></div>':'')+
   '<div class="trace-smart-editor"'+(expanded?'':' hidden')+'>'+
   '<div class="trace-smart-risk-slot" aria-live="polite"></div>'+
-  '<div class="trace-review-section-title"><span>01</span><div><strong>Contrôle bancaire</strong><small>Compare la ligne originale avec les informations reconnues.</small></div></div>'+
+  '<div class="trace-review-section-title"><span>01</span><div><strong>Vérifie la ligne</strong><small>Compare la ligne originale avec les informations reconnues.</small></div></div>'+
   (d.evidenceSource==='provided_bank_screenshot'?
     '<div class="trace-smart-bank-evidence"><strong>Montant repéré sur ton relevé fourni</strong>'+
     '<p>'+esc(d.suggestedAmount?nativeMoney(d.suggestedAmount):'À vérifier')+
@@ -303,7 +304,7 @@ function rowForm(d,bank,accounts,known,expanded=false){
   '<small>TRACE propose uniquement les choix compatibles avec ce compte.</small></div></div>'+
   '<div class="trace-smart-context"><strong>'+esc(bank.type==='card'?'Carte de crédit':'Compte courant')+
   '</strong><small>Source : '+esc(bank.name)+'</small></div>'+
-  '<label class="trace-smart-field">Sens du mouvement<select class="input smart-direction">'+
+  '<label class="trace-smart-field">L’argent entre ou sort ?<select class="input smart-direction">'+
   '<option value=""'+(!direction?' selected':'')+'>À préciser sur le relevé</option>'+
   '<option value="out"'+(direction==='out'?' selected':'')+'>'+esc(bank.type==='card'?'Achat / débit de carte':'Argent sorti · débit')+'</option>'+
   '<option value="in"'+(direction==='in'?' selected':'')+'>'+esc(bank.type==='card'?'Crédit / remboursement sur carte':'Argent reçu · crédit')+'</option></select></label>'+ 
@@ -345,7 +346,7 @@ function rowForm(d,bank,accounts,known,expanded=false){
    '<p class="trace-smart-card-match-help" role="status"></p></div>'+
   '<div class="trace-movement-preview" role="status" aria-live="polite"></div>'+
   '<div class="trace-review-section-title"><span>03</span><div><strong>Validation</strong><small>Rien n’est ajouté au budget sans ta confirmation.</small></div></div>'+
-  (d.needsAmountReview?'<div class="trace-review-ocr-uncertain"><strong>Montant OCR incertain</strong>'+
+  (d.needsAmountReview?'<div class="trace-review-ocr-uncertain"><strong>Quel montant lis-tu sur la capture ?</strong>'+
    '<p>La lecture automatique n’est pas assez fiable. Compare le montant dans ce formulaire à celui de la capture, puis confirme ta vérification.</p>'+
    '<label class="trace-smart-confirm"><input type="checkbox" class="smart-amount-confirm"> J’ai vérifié ce montant sur la capture</label></div>':'')+
   ((bank.currency||'CAD').toUpperCase()!=='CAD'?
@@ -415,7 +416,7 @@ function synchronizeRow(el){
  }
  el.querySelector('.smart-approve').disabled=!good;
  window.TraceMovementQuestions?.mount?.(el.querySelector('.smart-nature-guide'),{
-  accountType:bank?.type,direction:dir,selected:type,
+  accountType:bank?.type,direction:dir,name:el.querySelector('.smart-name').value,selected:type,
   allowed:window.TraceOperationUI.kindsFor(bank?.type,dir).map(k=>k.id),
   onChoose:kind=>{
    const select=el.querySelector('.smart-type');
@@ -438,7 +439,7 @@ function synchronizeRow(el){
  const categories=budget?bridge().importCategoryOptions(def.budget==='income'?'income':def.type):[],
   previous=el.querySelector('.smart-category').value;
  const proposed=categories.some(x=>x.id===previous)?previous:bridge().suggestImportCategory({
-  name:el.querySelector('.smart-name').value,amountCAD:Number(el.querySelector('.smart-amount').value),type:def?.type||type
+  accountId:bank.id,name:el.querySelector('.smart-name').value,amountCAD:Number(el.querySelector('.smart-amount').value),type:def?.type||type
  });
  el.querySelector('.smart-category').innerHTML=options(categories,proposed,'Choisir une catégorie');
  el.querySelector('.smart-who').disabled=!def||def.budget==='income'||def.budget==='none';
@@ -594,19 +595,32 @@ function readRow(el){
 }
 // A review session only stores identifiers. Re-read the live draft and its
 // duplicate checks before every approval. Leaving a card never posts a row.
+const movementQuestion='Que s’est-il passé ? Vérifie si tu as payé ou reçu cet argent.';
+const amountQuestion='Montant à vérifier sur la capture';
 function quickReason(d,bank){
  const b=bridge(),guide=window.TraceImportGuide;
  if(!d.date||d.needsDateReview||!window.TraceInternational.calendarDate(d.date))return 'Date à vérifier';
- if(d.needsAmountReview||d.needsReview||!(Number(d.amount)>0)||!window.TraceInternational.exactMoney(d.amount))return 'Montant à vérifier sur la capture';
- if(!d.name||d.name.length<2)return 'Libellé à compléter';
+ if(d.needsAmountReview||d.needsReview||!(Number(d.amount)>0)||!window.TraceInternational.exactMoney(d.amount))return amountQuestion;
+ if(!d.name||d.name.length<2)return 'Indique le nom du commerce ou de la personne.';
  const probe=b.inspect([{date:d.date,name:d.name,amount:d.amount,type:d.type}],bank.id)[0];
- if(b.smartDuplicateMatches(d.id).length||probe?.matchId||['already','possible'].includes(probe?.status))return 'Doublon possible · compare les opérations';
- if(probe?.status!=='missing'||!probe.accountingIncluded)return 'Vérifie la date de référence du compte';
+ if(b.smartDuplicateMatches(d.id,{amount:d.amount}).length||probe?.matchId||['already','possible'].includes(probe?.status))return 'Doublon possible · compare les opérations';
+ if(probe?.status!=='missing'||!probe.accountingIncluded)return 'Vérifie la date de départ du solde de ce compte.';
  if(bank.currency!=='CAD')return 'Devise étrangère · vérifie la conversion';
  if(d.type!=='expense'||d.bankDirection==='in'||!guide.safeForQuickApproval(bank.type,d.type,d.name)||
     guide.suggest(bank.type,d.type,d.name)!=='expense'||guide.direction(d.type,bank.type,d.name)!=='out')
-  return 'Vérifie la nature et le sens du mouvement';
+  return movementQuestion;
  return '';
+}
+// A question is offered only after checking date, amount, account, and duplicates.
+function quickQuestion(d,bank,reason){
+ if(reason!==movementQuestion||!d.bankDirection)return null;
+ return window.TraceMovementQuestions?.promptFor?.(bank.type,d.bankDirection,d.name)||null;
+}
+function questionMarkup(prompt){
+ return '<fieldset class="t27-options"><legend>'+esc(prompt.title)+'</legend>'+
+  prompt.answers.map(([id,label,detail])=>'<label><input type="radio" name="t27-answer" value="'+esc(id)+'"><span><b>'+
+   esc(label)+'</b><small>'+esc(detail)+'</small></span></label>').join('')+
+  '<label id="t27-person-wrap" hidden>Pour qui ?<input class="input" type="text" id="t27-person" maxlength="45" placeholder="Prénom"></label></fieldset>';
 }
 let reviewTimer;
 function review(accountId,first=[],notice=''){
@@ -614,13 +628,16 @@ function review(accountId,first=[],notice=''){
  const b=bridge(),bank=b.accounts().find(x=>x.id===accountId);
  if(!bank)return;
  account=accountId;
+ let correction=null;
  const queue=[...new Set(first.length?first:pending().map(x=>x.id))],total=queue.length,owner=b.currentOwner();
  let saved=0,ignored=0;
  function draw(){
   if(account!==accountId||b.currentOwner()!==owner||!b.accounts().some(x=>x.id===accountId))return close();
   const live=pending(),rows=new Map(live.map(x=>[x.id,x]));
   while(queue.length&&!rows.has(queue[0]))queue.shift();
-  const d=rows.get(queue[0]);
+  const source=rows.get(queue[0]);
+  if(!source||correction?.snapshot!==JSON.stringify(source))correction=null;
+  const d=correction?{...source,amount:correction.amount,needsAmountReview:false,needsReview:false}:source;
   window.TraceHomeReview?.refresh?.();
   if(!d){
    close();
@@ -634,11 +651,19 @@ function review(accountId,first=[],notice=''){
    }
    return;
   }
-  const reason=quickReason(d,bank),cats=reason?[]:b.importCategoryOptions('expense'),
+  const reason=quickReason(d,bank),prompt=quickQuestion(d,bank,reason),
+   preview=/^data:image\/(?:png|jpeg|webp);base64,/.test(d.sourcePreview||''),
+   fixAmount=reason===amountQuestion&&preview&&d.needsAmountReview&&bank.currency==='CAD'&&
+    /Décimales non confirmées|Montant (?:illisible|à confirmer)|Lectures contradictoires/.test(d.raw||'')&&
+    (quickQuestion(d,bank,movementQuestion)||d.bankDirection==='out'&&d.type==='expense'&&
+      window.TraceImportGuide.safeForQuickApproval(bank.type,d.type,d.name))&&
+    !b.smartDuplicateMatches(d.id).length,
+   cats=reason?[]:b.importCategoryOptions('expense'),
    selected=reason?'':b.suggestImportCategory({...d,amountCAD:d.amount}),
    recipients=reason?[]:b.importRecipients().filter(x=>x.id!=='custom'),
    whoDefault=reason?owner:b.suggestedRecipient?.(bank.id,d.name)||owner,
-   amount=d.amount>0?window.TraceInternational.money(d.amount,bank.currency):'À vérifier',
+   amount=d.amount>0?window.TraceInternational.money(d.amount,bank.currency):fixAmount?'Vérifie le montant':
+    d.suggestedAmount?'À vérifier · '+window.TraceInternational.money(d.suggestedAmount,bank.currency):'À vérifier',
    date=window.TraceInternational.calendarDate(d.date)?dayLabel(d.date):'Date à compléter',
    index=total-queue.length+1;
   show('À vérifier · '+index+' / '+total,
@@ -646,49 +671,98 @@ function review(accountId,first=[],notice=''){
    (notice?'<small>'+esc(notice)+'</small>':'')+
    '<article class="tq-card" id="tq-card"><div class="tq-swipe"><small>'+esc(bank.name)+' · '+esc(bank.currency)+'</small>'+
    '<h3>'+esc(d.name||'Libellé manquant')+'</h3><strong>'+esc(amount)+'</strong>'+
-   '<p>'+esc(date)+' · '+esc(d.bankDirection==='in'?'Crédit':d.bankDirection==='out'?'Débit':typeName(d.type))+'</p>'+
-   (d.sourcePreview&&/^data:image\/(?:png|jpeg|webp);base64,/i.test(d.sourcePreview)?'<img alt="Ligne de la capture" src="'+esc(d.sourcePreview)+'">':'')+'</div>'+
-   (reason?'<p class="tq-alert">'+esc(reason)+'</p>':
+   '<p>'+esc(date)+' · '+esc(d.bankDirection==='in'?'Argent reçu':d.bankDirection==='out'?'Argent sorti':typeName(d.type))+'</p>'+
+   (preview?'<img alt="Ligne de la capture" src="'+esc(d.sourcePreview)+'">':'')+'</div>'+
+   (prompt?questionMarkup(prompt):fixAmount?
+    '<label>Montant sur la capture ('+esc(bank.currency)+')<input id="t27-price" type="text" class="input" inputmode="decimal" maxlength="12" value="'+
+    esc(String(d.suggestedAmount||'').replace('.',','))+'"></label><small>Compare avec l’image et corrige si besoin. Tu pourras ensuite vérifier l’opération.</small>':
+    reason?'<p class="tq-alert">'+esc(reason)+'</p>':
     '<label>Catégorie<select class="input" id="tq-cat">'+options(cats,selected,'Choisir une catégorie')+'</select></label>'+
     '<fieldset class="t26-who"><legend>Pour qui ?</legend><div>'+recipients.map(x=>
      '<label><input type="radio" name="tq-who" value="'+esc(x.id)+'" '+(x.id===whoDefault?'checked':'')+'><span>'+esc(x.name)+'</span></label>').join('')+'</div></fieldset>')+
    '<p id="tq-feedback" role="status"></p><div class="tq-actions"><button id="tq-later">Plus tard</button>'+
-   '<button id="tq-yes">'+(reason?'Vérifier':'Valider')+'</button></div>'+
+   '<button id="tq-yes">'+(fixAmount?'Montant vérifié':prompt?'Valider':reason?'Vérifier':'Valider')+'</button></div>'+
    '<small>'+(reason?'Glisse à gauche pour garder cette ligne en attente.':'← Plus tard · Glisse le montant · Valider →')+'</small></article>'+
-   '<div class="tq-links">'+(reason?'':'<button id="tq-edit">Modifier</button>')+
+   '<div class="tq-links">'+(reason&&!prompt&&!fixAmount?'':'<button id="tq-edit">'+(prompt?'Autre situation':'Modifier')+'</button>')+
    '<button id="tq-ignore">Écarter</button><button id="tq-days">Par jour</button></div></div>');
   notice='';
   const card=$('#tq-card'),yes=$('#tq-yes'),msg=$('#tq-feedback'),cat=$('#tq-cat'),who=()=>card.querySelector('[name=tq-who]:checked')?.value;
   const next=()=>{queue.shift();draw();};
-  const edit=()=>{
+  const edit=(kind='')=>{
    if(busy)return;
    openDay(accountId,d.date||'',d.id,result=>{if(pending().some(x=>x.id===d.id))draw();else{if(result==='ignored')ignored++;else saved++;next();}});
+   if(correction){
+    const price=node().querySelector('.smart-amount');
+    if(price){
+     price.value=String(correction.amount);price.dispatchEvent(new Event('input',{bubbles:true}));
+     const confirmed=node().querySelector('.smart-amount-confirm');
+     if(confirmed)confirmed.checked=true;
+    }
+   }
+   if(kind&&typeof kind==='string'){
+    const select=node().querySelector('.smart-type');
+    if(select&&[...select.options].some(o=>o.value===kind)){
+     select.value=kind;select.dispatchEvent(new Event('change',{bubbles:true}));
+    }
+   }
   };
   $('#tq-edit')?.addEventListener('click',edit);
   $('#tq-days').onclick=()=>{if(!busy)outcome('Opérations en attente');};
   $('#tq-later').onclick=()=>{if(!busy)next();};
-  const ready=()=>!reason&&cats.some(c=>c.id===cat.value)&&recipients.some(x=>x.id===who());
+  const answer=()=>card.querySelector('[name=t27-answer]:checked')?.value;
+  const person=()=>$('#t27-person')?.value.trim()||'';
+  const direct=new Set(['employer_reimbursement','external_card_payment','external_refund','pass_through_reimbursement']);
+  const chosen=()=>prompt?.answers.some(([id])=>id===answer())&&window.TraceImportGuide.allowed(answer(),bank.type,d.bankDirection);
+  if(prompt){
+   const refresh=()=>{
+    const forOther=answer()==='pass_through_reimbursement';
+    $('#t27-person-wrap').hidden=!forOther;
+    yes.disabled=!chosen()||(forOther&&!person());
+    yes.textContent=!chosen()?'Valider':direct.has(answer())?'Valider':'Compléter';
+   };
+   card.querySelectorAll('[name=t27-answer]').forEach(x=>x.onchange=refresh);
+   $('#t27-person').oninput=refresh;
+   refresh();
+  }
+  const ready=()=>prompt?chosen()&&direct.has(answer())&&(answer()!=='pass_through_reimbursement'||!!person()):!reason&&cats.some(c=>c.id===cat.value)&&recipients.some(x=>x.id===who());
   if(cat){cat.onchange=()=>{yes.disabled=!ready();};cat.onchange();}
   const save=async excluding=>{
    if(busy||!card.isConnected)return;
    if(!excluding&&!ready()){msg.textContent='Choisis une catégorie pour valider.';return;}
    const current=pending().find(x=>x.id===d.id);
-   if(!current||JSON.stringify(current)!==JSON.stringify(d)||accountId!==account||owner!==b.currentOwner()||
+   const checked=correction&&current?{...current,amount:correction.amount,needsAmountReview:false,needsReview:false}:current;
+   if(!current||JSON.stringify(current)!==JSON.stringify(source)||accountId!==account||owner!==b.currentOwner()||
       !b.accounts().some(x=>x.id===bank.id&&x.type===bank.type&&x.currency===bank.currency)||
-      (!excluding&&quickReason(current,bank))){draw();return;}
-   const controls=node().querySelectorAll('.tq-deck button,.tq-deck select');
+      (!excluding&&(prompt?!quickQuestion(checked,bank,quickReason(checked,bank)):quickReason(checked,bank)))){draw();return;}
+   const controls=node().querySelectorAll('.tq-deck button,.tq-deck select,.tq-deck input');
    busy=true;controls.forEach(x=>x.disabled=true);msg.textContent='Enregistrement…';
    try{
     if(excluding){await b.smartIgnoreDraft(d.id);ignored++;}
     else{
-     const result=await b.smartApproveDraft(d.id,{date:d.date,name:d.name,amount:d.amount,type:'expense',
-      categoryId:cat.value,beneficiary:who(),verified:true,allowPossibleDuplicate:false});
+     const result=await b.smartApproveDraft(d.id,{date:d.date,name:d.name,amount:d.amount,type:prompt?answer():'expense',
+      categoryId:cat?.value||'',beneficiary:prompt?owner:who(),verified:true,allowPossibleDuplicate:false,
+      amountChecked:!!correction,counterparty:answer()==='pass_through_reimbursement'?person():''});
      if(!result?.alreadySaved)saved++;
     }
    }catch(error){controls.forEach(x=>x.disabled=false);msg.textContent=error.message;busy=false;return;}
    busy=false;next();
   };
-  yes.onclick=reason?edit:()=>save(false);
+  yes.onclick=()=>{
+   if(busy)return;
+   if(fixAmount){
+    const raw=$('#t27-price').value.trim().replace(',','.');
+    if(!/^\d{1,7}(?:\.\d{1,2})?$/.test(raw)||!(Number(raw)>0)){
+     msg.textContent='Indique un montant positif avec deux décimales au maximum.';return;
+    }
+    const value=Number(raw);
+    const warning=quickReason({...source,amount:value,needsAmountReview:false,needsReview:false},bank);
+    if(warning&&!quickQuestion(source,bank,warning)){msg.textContent=warning+' · Ouvre Modifier pour vérifier.';return;}
+    correction={snapshot:JSON.stringify(source),amount:value};draw();return;
+   }
+   if(prompt&&chosen()&&!direct.has(answer()))return edit(answer());
+   if(reason&&!prompt)return edit();
+   return save(false);
+  };
   $('#tq-ignore').onclick=()=>{
    if(busy)return;
    msg.innerHTML='Écarter cette ligne sans modifier les soldes ?<div class="tq-actions"><button id="tq-cancel">Annuler</button><button id="tq-confirm">Écarter la ligne</button></div>';
@@ -709,7 +783,7 @@ function review(accountId,first=[],notice=''){
    const dx=e.clientX-touch.x;
    if(Math.abs(e.clientY-touch.y)>38)return reset();
    card.style.transform='translateX('+Math.min(32,Math.max(-32,dx/3))+'px)';
-   card.dataset.way=dx<-72?'later':dx>72&&ready()?'approve':'';
+   card.dataset.way=dx<-72?'later':dx>72&&!reason&&ready()?'approve':'';
   };
   zone.onpointerup=e=>{
    if(!touch||touch.id!==e.pointerId)return;
@@ -746,7 +820,7 @@ function openDay(accountId,date,focusId='',resume=null){
    '<button class="primary full" id="smartFinishDay" type="button"'+(canFinish?'':' disabled')+'>Valider la journée</button>'+
    (canFinish?'':'<p class="trace-smart-waiting">'+(drafts.length?drafts.length+' opération(s) à confirmer. ':'')+
     (unknown?unknown+' date(s) encore à identifier. ':'')+
-    (info?.unresolved?'Lignes OCR à revérifier.':'')+'</p>')+
+    (info?.unresolved?'Lignes à relire sur la capture.':'')+'</p>')+
    '<div id="smartFinishMessage" class="trace-smart-feedback" role="status"></div></div>':'')+
   (known&&!focusId&&drafts.length?'<div class="trace-smart-reset-zone"><button class="trace-smart-reset-trigger" type="button" id="smartResetDay">Recommencer l’import de cette journée</button>'+
     '<div id="smartResetPrompt" hidden><strong>Remettre '+drafts.length+' brouillon(s) de côté ?</strong>'+
@@ -900,7 +974,10 @@ function openDay(accountId,date,focusId='',resume=null){
    ['.smart-amount','.smart-name','.smart-date'].forEach(selector=>{
     el.querySelector(selector)?.addEventListener('input',()=>{
      resetForeignReview();
-     if(selector==='.smart-name')synchronizeRow(el);
+     if(selector==='.smart-amount'){
+      const checked=el.querySelector('.smart-amount-confirm');
+      if(checked)checked.checked=false;
+     }
      updateDuplicateReview(el);
      if(selector==='.smart-amount'||selector==='.smart-date'||selector==='.smart-name')synchronizeRow(el);
     });

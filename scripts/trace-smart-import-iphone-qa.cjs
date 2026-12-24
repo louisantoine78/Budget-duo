@@ -131,7 +131,7 @@ async function upload(page,name){
   assert.equal(await page.evaluate(()=>window.__staged.length),2,'Unbilled authorization must not be staged');
   assert.match(await page.locator('.trace-smart-intro').innerText(),/autorisation/i);
   await page.tap('#smartDone');
-  for(const file of ['trace-international-1.0.0.js','trace-import-guide-1.2.1.js']){
+  for(const file of ['trace-international-1.0.0.js','trace-import-guide-1.2.1.js','trace-movement-questions-1.0.0.js']){
    await page.addScriptTag({path:path.join(root,file)});
   }
   await page.evaluate(()=>{
@@ -187,8 +187,52 @@ async function upload(page,name){
    window.__staged=[{id:'unknown',accountId:'card',date:'2026-11-12',amount:12,name:'Repas test',bankDirection:'out',type:'unknown'}];
    TraceSmartInbox.review('card');
   });
-  assert.match(await page.innerText('#tq-card'),/nature et le sens/);
+  assert.match(await page.innerText('#tq-card'),/payé ou reçu/);
   await swipe(120);assert.equal(await page.evaluate(()=>savedQuick.length),2);
+  await page.evaluate(()=>{
+   const accounts=TraceBankBridge.accounts();
+   TraceBankBridge.accounts=()=>[...accounts,{id:'bank',name:'Compte test',type:'checking',currency:'CAD'}];
+   const draft={date:'2026-11-12',type:'unknown',accountId:'bank',bankDirection:'in',amount:12};
+   window.__staged=[
+    {...draft,id:'claim',name:'Dépôt direct / Sun Life'},
+    {...draft,id:'work',name:'Remboursement de dépenses',amount:null,suggestedAmount:71.34,
+      sourcePreview:'data:image/jpeg;base64,AA==',raw:'Travail | Décimales non confirmées',needsAmountReview:true},
+    {...draft,id:'cardpay',bankDirection:'out',name:'Paiement / American Express'},
+    {...draft,id:'price',name:'Boutique test',type:'expense',amount:null,suggestedAmount:81.35,
+      sourcePreview:'data:image/jpeg;base64,AA==',raw:'Boutique test | Décimales non confirmées',
+      bankDirection:'out',needsAmountReview:true}
+   ];
+   TraceSmartInbox.review('bank');
+  });
+  assert.match(await page.innerText('#tq-card'),/À qui revient/);
+  assert.ok(await page.isDisabled('#tq-yes'));
+  await page.tap('input[value="pass_through_reimbursement"]');
+  assert.ok(await page.isDisabled('#tq-yes'));
+  await page.fill('#t27-person','Camille');
+  await swipe(120);assert.equal(await page.evaluate(()=>savedQuick.length),2);
+  await page.tap('#tq-yes');
+  assert.equal(await page.evaluate(()=>savedQuick[2].counterparty),'Camille');
+  assert.equal(await page.inputValue('#t27-price'),'71,34');
+  await page.fill('#t27-price','71,38');
+  await page.tap('#tq-yes');
+  await page.tap('input[value="employer_reimbursement"]');
+  await page.tap('#tq-yes');
+  assert.equal(await page.evaluate(()=>savedQuick[3].amount),71.38);
+  await page.tap('input[value="external_card_payment"]');
+  await page.tap('#tq-yes');
+  assert.deepEqual(await page.evaluate(()=>savedQuick.slice(2).map(x=>x.type)),['pass_through_reimbursement','employer_reimbursement','external_card_payment']);
+  assert.equal(await page.inputValue('#t27-price'),'81,35');
+  await page.fill('#t27-price','8,533');
+  await page.tap('#tq-yes');
+  assert.match(await page.innerText('#tq-feedback'),/décimales/);
+  await page.fill('#t27-price','8,53');
+  await page.tap('#tq-yes');
+  assert.equal(await page.evaluate(()=>savedQuick.length),5);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);
+  await page.tap('#tq-yes');
+  assert.equal(await page.evaluate(()=>savedQuick[5].amount),8.53);
+  assert.equal(await page.evaluate(()=>savedQuick[5].amountChecked),true);
+  console.log('PASS Guided reimbursements, payment outside TRACE and inline decimal correction');
   console.log('PASS Quick capture: review, category, sharing, postpone, swipe, duplicate lock and exclusion');
   await context.close();
   console.log('PASS Safari iPhone: missing bank balance, past months, failed OCR, manual fallback, retry, unbilled exclusion');

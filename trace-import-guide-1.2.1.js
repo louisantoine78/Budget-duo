@@ -7,9 +7,17 @@ const cardIn=['refund','card_payment_received'];
 const all=(kind,dir)=>kind==='card'?(dir==='in'?cardIn:dir==='out'?cardOut:[...cardOut,...cardIn]):
 (dir==='in'?checkingIn:dir==='out'?checkingOut:[...checkingOut,...checkingIn]);
 function clean(s){return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();}
+// Label evidence can prompt a question, never prove who owns a payment.
+function scenario(text){
+ const s=clean(text).replace(/[^a-z0-9]+/g,' ').trim();
+ if(/\b(?:sun ?life|manuvie|manulife|beneva|canada life|assurance maladie|assurance sante)\b/.test(s))return 'insurance';
+ if(/\b(?:remboursement (?:de |des |d )?(?:frais|depenses)|expense reimbursement|frais professionnels|note de frais)\b/.test(s))return 'work';
+ if(/\b(?:paiement|payment|reglement|versement)\b.{0,70}\b(?:amex|american ?express)\b|\b(?:amex|american ?express)\b.{0,70}\b(?:paiement|payment|reglement)\b/.test(s))return 'otherCard';
+ return '';
+}
 function cardPaymentLabel(text){
  const s=clean(text);
- return /(?:paiement|payment|versement|reglement).{0,65}(?:carte|mastercard|visa|world elite|odyssee)|(?:mastercard|visa|carte de credit).{0,65}(?:paiement|payment|versement)/.test(s);
+ return scenario(s)==='otherCard'||/(?:paiement|payment|versement|reglement).{0,65}(?:carte|mastercard|visa|world elite|odyssee)|(?:mastercard|visa|carte de credit).{0,65}(?:paiement|payment|versement)/.test(s);
 }
 // Card statement credits can say "PAIEMENT CAISSE" without mentioning the card.
 // This broader heuristic applies only on credit-card statements.
@@ -43,6 +51,7 @@ function suggest(accountType,type,name){
  // a loan, an internal transfer or income. Do not guess its accounting nature.
  const interac=/\b(interac|virement|etransfer|e-transfer|e transfer)\b/.test(label);
  if(accountType==='card'&&(cardStatementSettlementLabel(name)||genericCardPaymentLabel(name)))return'card_payment_received';
+ if(accountType==='checking'&&scenario(name))return '';
  if(accountType==='checking'&&cardPaymentLabel(name)&&dir!=='in')return'card_payment';
  if(interac&&accountType==='checking')return'';
  const allowedTypes=all(accountType,dir);
@@ -73,10 +82,10 @@ function eligibleCardPayments(transactions,imports,accountId,date,amount,account
 // card repayments and other ambiguous lines must stay pending for full review.
 function safeForQuickApproval(accountType,type,name){
  const dir=type==='expense'?'out':type==='income'||type==='refund'?'in':'';
- if(!dir||!allowed(type,accountType,dir)||type==='card_payment_received'||cardPaymentLabel(name)||
+ if(scenario(name)||!dir||!allowed(type,accountType,dir)||type==='card_payment_received'||cardPaymentLabel(name)||
    accountType==='card'&&(cardStatementSettlementLabel(name)||genericCardPaymentLabel(name)))return false;
  const s=clean(name);
  return !/\b(?:interac|virement|transfert|transfer|etransfer|e-transfer|e transfer|celi|epargne|savings|remboursement (?:d.un|de |d.amis|ami|amie|proche)|argent prete)\b/.test(s);
 }
-root.TraceImportGuide=Object.freeze({allowed,direction,suggest,all,cardPaymentLabel,cardStatementSettlementLabel,genericCardPaymentLabel,eligibleCardPayments,safeForQuickApproval});
+root.TraceImportGuide=Object.freeze({scenario,allowed,direction,suggest,all,cardPaymentLabel,cardStatementSettlementLabel,genericCardPaymentLabel,eligibleCardPayments,safeForQuickApproval});
 })(typeof window!=='undefined'?window:globalThis);

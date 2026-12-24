@@ -57,9 +57,9 @@ test('Safari prefers same-origin OCR and permits narrowly scoped blob-worker rec
  assert.ok(worker.includes("importScripts('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js')"));
  assert.ok(html.includes("worker-src 'self'"));
  assert.ok(html.includes("worker-src 'self' blob:"));
- assert.ok(html.includes('trace-bank-doc-1.11.1.js?v=1.11.9'));
+ assert.ok(html.includes('trace-bank-doc-1.11.1.js?v=1.11.10'));
  assert.ok(html.includes('trace-bank-ui-5.37.0.js?v=1.11.6'));
- assert.ok(html.includes('trace-smart-inbox-3.5.0.js?v=1.11.13'));
+ assert.ok(html.includes('trace-smart-inbox-3.5.0.js?v=1.11.14'));
 });
 
 
@@ -184,4 +184,34 @@ test('Pending card authorizations stay separate from billed transactions',()=>{
  assert.equal(out[1].name,'Restaurant Nour');
  assert.notEqual(out[1].authorizationPending,true);
  assert.equal(D.screenshotNonTransactionKind('Autorisées non facturées'),'header');
+});
+
+test('Prix québécois fragmentés et signe séparé sur une même ligne',()=>{
+ for(const value of ['– 1 032, 45 $','1\u202f032 ,45 $','1032 . 45 ›']){
+  assert.equal(D.priceEvidence(value).amount,1032.45);
+ }
+ assert.equal(D.priceEvidence('12 34 $'),null);
+ assert.equal(D.priceEvidence('13,00 15,00'),null);
+ const items=[['Achat',180,190,120],['Boutique',310,190,185],['–',788,191,16],
+  ['18',810,190,48],[',',860,196,10],['90$',874,191,82],['3',205,280,15],['NOV',242,280,78]];
+ const out=D.screenshotLayoutCandidates(tsv(items),1179,1230,'2026-11-10');
+ assert.equal(out.length,1);
+ assert.equal(out[0].columnRaw,'18,90$');
+ assert.equal(out[0].bankDirection,'out');
+ assert.equal(D.reconcilePriceReadings([{text:'18, 90 $'}],out[0].columnRaw).review,false);
+ assert.equal(D.reconcileBankDirection([{text:'–18,90$'},{text:'+18,90$'}]).review,true);
+});
+test('Deux montants distincts et les remises en pourcentage ne forment pas un prix',()=>{
+ const items=[['Achat',180,190,120],['Boutique',310,190,185],['13,99',788,190,92],
+  ['15,99',886,190,94],['3',205,280,15],['NOV',242,280,78]];
+ assert.equal(D.screenshotLayoutCandidates(tsv(items),1179,1230,'2026-11-10')[0].columnRaw,'');
+ items[3][0]='%';
+ assert.equal(D.screenshotLayoutCandidates(tsv(items),1179,1230,'2026-11-10')[0].columnRaw,'');
+});
+test('La lettre S et le chevron après le prix ne confirment pas les centimes',()=>{
+ const reading=D.priceEvidence('+5348S >');
+ assert.equal(reading.amount,53.48);
+ assert.equal(reading.explicit,false);
+ assert.equal(D.reconcilePriceReadings([{text:'+5348S >'},{text:'+5348$'}],'+5348S').review,true);
+ assert.equal(D.reconcilePriceReadings([{text:'+53,48$ >'}],'+5348S').review,false);
 });

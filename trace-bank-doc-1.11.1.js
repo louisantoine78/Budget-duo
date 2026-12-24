@@ -184,7 +184,22 @@ function screenshotLayoutCandidates(tsv,width,height,hintDate=''){
  // Banking amounts live in the right column. Cashback / BoniDollars percentages
  // underneath are informational and must never enter the financial ledger.
  const cashbackWord=w=>/%|pourcent|cashback|boni.?dollars|recompense/i.test(String(w.text||''));
- const amountWords=l=>l.words.filter(w=>w.left>width*.63&&w.left<width*.936&&/\d/.test(w.text)&&!cashbackWord(w));
+ // On small displays a decimal separator and its cents can occupy three TSV boxes.
+ // Rebuild only one tightly spaced price on the same baseline. No separator, no join.
+ const amountWords=l=>{
+  const col=l.words.filter(w=>w.left>width*.60&&w.left<width*.965);
+  if(col.some(cashbackWord))return [];
+  const tokens=col.filter(w=>/\d/.test(w.text));
+  if(tokens.length===2){
+   const [a,b]=tokens,parts=col.slice(col.indexOf(a),col.indexOf(b)+1);
+   const tight=parts.every((w,i)=>!i||w.left-(parts[i-1].left+parts[i-1].width)<width*.022);
+   const joined=parts.map(w=>w.text).join('');
+   if(tight&&Math.abs(a.y-b.y)<width*.016&&/^[+−–-]?\d{1,6}[.,]\d{2}[$€S]?$/i.test(joined)){
+    return [{...a,width:b.left+b.width-a.left,text:joined,confidence:Math.min(a.confidence,b.confidence)}];
+   }
+  }
+  return tokens.filter(w=>w.left>width*.63&&w.left<width*.936);
+ };
  const selectPrice=(candidates)=>{
   const picked=candidates.map(w=>({w,e:priceEvidence(w.text)})).filter(x=>x.e&&
    Number.isFinite(x.e.amount)&&x.e.amount>0&&x.e.amount<1000000);
@@ -202,9 +217,9 @@ function screenshotLayoutCandidates(tsv,width,height,hintDate=''){
   // or as a separate, immediately adjacent symbol in the same price row.
   const priceLine=price?lines.find(l=>Math.abs(l.y-price.y)<threshold):null;
   const nearbySign=priceLine?.words.find(w=>w.left<price.left&&price.left-w.left<width*.07&&
-    /^[+\-−]$/.test(String(w.text||'').trim()))?.text||'';
-  const prefix=(String(price?.text||'').trim().match(/^[+\-−]/)||[])[0]||nearbySign;
-  const bankDirection=prefix==='+'?'in':prefix==='-'||prefix==='−'?'out':'';
+    /^[+\-−–]$/.test(String(w.text||'').trim()))?.text||'';
+  const prefix=(String(price?.text||'').trim().match(/^[+\-−–]/)||[])[0]||nearbySign;
+  const bankDirection=prefix==='+'?'in':prefix==='-'||prefix==='−'||prefix==='–'?'out':'';
   rows.push({date:date||'',name,amount:'',type:bankDirection==='in'?'unknown':'expense',
    bankDirection,selected:false,ambiguous:true,
    needsDateReview:!date,columnRaw:price?.text||'',ocrPriceConfidence:price?.confidence??null,
@@ -319,7 +334,10 @@ function parseReliablePrice(text){
    A full-page OCR price word can drop the comma ("1141S"), or a local
    crop can miss a leading 1 ("1,41"). Neither is allowed to win silently. */
 function priceEvidence(raw){
- const compact=String(raw||'').replace(/[\u00a0\u202f]/g,' ').replace(/[−–]/g,'-').trim();
+ const compact=String(raw||'').normalize('NFKC').replace(/[\u00a0\u202f]/g,' ').replace(/[−–]/g,'-').trim()
+  .replace(/(\d)[ \t]*([.,])[ \t]*(\d{2})(?=[^\d]|$)/g,'$1$2$3')
+  .replace(/^([+-]?\s*\d{1,3})[ \t](\d{3}[.,]\d{2})/,'$1$2')
+  .replace(/([.,]\d\d)\s*[›>]$/,'$1');
  // A stray glyph AFTER the currency symbol must never become extra cents.
  const m=compact.match(/^[+-]?\s*(\d{1,7}(?:[.,]\d{2})?)\s*(?:[$S€][\s$S€]*(?:[5>›])?)?$/i);
  if(!m)return null;
@@ -380,7 +398,7 @@ function reconcilePriceReadings(readings,columnRaw){
 function reconcileBankDirection(readings,sourceDirection='',mustHaveSign=false){
  const signs=readings.map(r=>{
    const text=String(r?.text||'').trim();
-   const m=text.match(/^([+\-−])\s*\d/);
+   const m=text.match(/^([+\-−–])\s*\d/);
    return m?(m[1]==='+'?'in':'out'):'';
  }).filter(Boolean);
  const contradictory=signs.includes('in')&&signs.includes('out')||
@@ -507,6 +525,21 @@ async function recognizeStructuredScreenshot(file,worker,base,onProgress=()=>{},
       resolution=reconcilePriceReadings(readings,r.columnRaw);
       direction=reconcileBankDirection(readings,r.bankDirection,r.source==='screenshot-french-grouped');
      }
+     // One last isolated numeric pass for missing punctuation. Keep the original
+     // readings as evidence. A guessed comma alone can never clear review.
+     if(resolution.review&&r.box.price&&typeof worker.setParameters==='function'){
+      try{
+       await worker.setParameters({tessedit_char_whitelist:'0123456789.,+-−–$€S',tessedit_pageseg_mode:'13'});
+       const precise=await worker.recognize(canvas);
+       if(precise?.data){
+        readings.push(precise.data);
+        const retry=reconcilePriceReadings(readings,r.columnRaw);
+        if(retry.amount!==null)resolution={...retry,review:retry.review||retry.candidates.length>1};
+        direction=reconcileBankDirection(readings,r.bankDirection,r.source==='screenshot-french-grouped');
+       }
+      }catch{ /* The original readings remain available. */ }
+      finally{await worker.setParameters({tessedit_char_whitelist:'',tessedit_pageseg_mode:'7'});}
+     }
      r.amount=resolution.amount??'';
      r.bankDirection=direction.direction;
      r.type=direction.direction==='in'?'unknown':'expense';
@@ -520,7 +553,7 @@ async function recognizeStructuredScreenshot(file,worker,base,onProgress=()=>{},
     canvas.width=canvas.height=1;
     delete r.box;
    }
-  }finally{await worker.setParameters({tessedit_pageseg_mode:'3'}).catch(()=>{});}
+  }finally{await worker.setParameters({tessedit_char_whitelist:'',tessedit_pageseg_mode:'3'}).catch(()=>{});}
   return rows;
  }finally{frame.close();}
 }
@@ -851,5 +884,5 @@ function extractCandidates(raw,locale='dmy'){
 }
 
 async function cleanup(){const all=[...workers.values()];workers.clear();for(const w of all)await w.terminate();}
-window.TraceBankDocuments={extract,extractCandidates,extractFrenchBankScreenshot,sourceAccountHints,desjardinsStatementCheck,readMobileScreenshotText,isoDate,cleanAmount,cleanup,readOcrTsv,screenshotDateEvidence,screenshotLayoutCandidates,parseReliablePrice,priceEvidence,reconcilePriceReadings,reconcileBankDirection,priceImageRegion,makePriceSnippet,parseBankDayOCR,extractScreenshotDateBlocks,screenshotNonTransactionKind,version:'1.11.8'};
+window.TraceBankDocuments={extract,extractCandidates,extractFrenchBankScreenshot,sourceAccountHints,desjardinsStatementCheck,readMobileScreenshotText,isoDate,cleanAmount,cleanup,readOcrTsv,screenshotDateEvidence,screenshotLayoutCandidates,parseReliablePrice,priceEvidence,reconcilePriceReadings,reconcileBankDirection,priceImageRegion,makePriceSnippet,parseBankDayOCR,extractScreenshotDateBlocks,screenshotNonTransactionKind,version:'1.11.10'};
 })();
