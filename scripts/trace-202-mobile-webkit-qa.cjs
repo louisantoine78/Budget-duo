@@ -228,9 +228,46 @@ async function saveImage(page,label,step){
  for(let i=0;i<count;i++)console.log('QA_IMAGE_PART '+name+' '+i+' '+b64.slice(i*7000,(i+1)*7000));
  console.log('QA_IMAGE_END '+name);
 }
+async function transfersQA(page,label){
+ const app=fs.readFileSync(path.join(root,'v5-app-5.37.0.js'),'utf8');
+ await page.addScriptTag({path:path.join(root,'trace-international-1.0.0.js')});
+ const code=app.slice(app.indexOf('const tracePlanLabels='),app.indexOf('function renderWealth(){'));
+ await page.addScriptTag({content:`(()=>{
+ const state={household:{},transactions:[]},me='la',$=s=>document.querySelector(s),esc=String;
+ const localDateISO=()=>'2026-01-31',txDocId=()=>'test',shortAccountLabel=a=>a.name,nativeMoney=(v,c)=>v+' '+c;
+ const visibleBankAccounts=()=>[{id:'a',name:'Compte courant A',currency:'CAD'},{id:'b',name:'Compte courant B',currency:'CAD'}];
+ const trackedSavingsAccounts=()=>[{id:'s',name:'Épargne',savingsTracking:'linked',currency:'CAD',openingDate:'2025-01-01'}];
+ const accountType=()=>'checking',isReadySavingsAccount=()=>true,accountEstimate=()=>300,savingsLedger=()=>({value:40});
+ const bankBalanceBoundary=()=>({}),afterBoundary=()=>true,trace20BalanceTransactions=()=>state.transactions;
+ const traceSplit=()=>({}),saveDocument=async()=>{},saveHouseholdSettings=async()=>{},renderAll=()=>renderTransferReminder();
+ document.body.innerHTML='<main id="lab-stage"><button id="traceDue"></button><div id="sheetBody"></div></main>';
+ const openSheet=(_,html)=>$('#sheetBody').innerHTML=html,closeSheet=()=>$('#sheetBody').innerHTML='';
+ ${code}
+ window.trQA={state,openTraceTransfers,traceTransferList};
+ openTraceTransfers('s:s');
+ })();`});
+ assert.equal(await page.inputValue('[name="dest"]'),'s:s');
+ await page.fill('[name="debit"]','12,50');
+ assert.match(await page.innerText('#tr-preview'),/287.5/);
+ await page.selectOption('[name="frequency"]','month');
+ await assertLayout(page,label,'planned-transfer');
+ await page.tap('#tr-save');
+ await page.waitForSelector('[data-book]',{timeout:3000});
+ assert.equal(await page.evaluate(()=>trQA.state.transactions.length),0);
+ await page.tap('[data-book]');await page.tap('#tr-save');
+ await page.waitForSelector('#tr-entry',{state:'detached',timeout:3000});
+ assert.deepEqual(await page.evaluate(()=>[trQA.state.transactions.length,trQA.state.transactions[0].investmentAmount,trQA.traceTransferList()[0].date]),[1,12.5,'2026-02-28']);
+ await page.evaluate(()=>trQA.openTraceTransfers('s:s'));
+ await page.fill('[name="debit"]','12.50');await page.tap('#tr-save');
+ assert.match(await page.innerText('#tr-error'),/déjà présent/);
+ await page.tap('#tr-swap');
+ assert.equal(await page.inputValue('[name="src"]'),'s:s');
+ await page.tap('#tr-save');
+ assert.equal(await page.evaluate(()=>trQA.state.transactions[1].transferPurpose),'savings_withdrawal');
+}
 async function journalQA(page,label){
  await page.evaluate(()=>{
-  const accounts=['PEA','Dépôt de garantie','REER'].map((type,i)=>({
+  const accounts=['PEA','Dépôt de garantie','REER','Assurance-vie'].map((type,i)=>({
    type,name:type+' fictif',owner:i===2?'partner':'la',id:'a'+i,currency:i?'CAD':'EUR'}));
   window.journalFixture=accounts;
   window.TraceWealth201.connect({
@@ -259,12 +296,15 @@ async function journalQA(page,label){
  };
  await act('cash');await fill({date:'2024-01-01',cash:'0'});await save();
  await act('new-operation');await fill({type:'deposit',date:'2024-01-02',amount:'500'});await save();
- await act('new-operation');await fill({type:'buy',date:'2024-01-02',securityId:'new',newName:'Atlas',newSymbol:'ATL',newType:'ETF',quantity:'10',unitPrice:'20',fee:'1'});
+ await act('new-buy');assert.equal(await page.inputValue('#w201-type'),'buy');await fill({date:'2024-01-02',securityId:'new',newName:'Atlas',newSymbol:'ATL',newType:'ETF',quantity:'10',unitPrice:'20',fee:'1'});
+ assert.match(await page.innerText('#w201-impact'),/PRU 20,1/);
  await assertLayout(page,label,'first-buy');await save();
  const id=await page.evaluate(()=>journalFixture[0].investments201.catalog[0].id);
  await act('new-operation');await fill({type:'dividend',date:'2024-03-23',securityId:id,units:'10',perUnit:'0,75'});await save();
  await act('new-operation');await fill({type:'sell',date:'2024-03-24',securityId:id,quantity:'4',unitPrice:'23'});await save();
  await assertLayout(page,label,'investment-ledger');
+ await page.selectOption('#wd-security',id);
+ assert.equal(await page.locator('.w201-listrow:visible').count(),3);
  await page.selectOption('#wd-filter','dividend');
  assert.equal(await page.locator('.w201-listrow:visible').count(),1);
  await act('tab','positions');await act('position');
@@ -299,6 +339,14 @@ async function journalQA(page,label){
  await page.evaluate(()=>TraceWealth201.openBalance());
  await assertLayout(page,label,'couple-balance');
  assert.match(await page.locator('#w201-root').innerText(),/Partenaire/);
+ await page.evaluate(()=>TraceWealth201.open('a3'));
+ await act('insurance');await fill({date:'2024-01-02',euro:'80',units:'20',net:'100',source:'Test'});
+ await page.check('[name="approved"]');await save();
+ await act('insurance');await page.selectOption('[name="netMode"]','in');
+ await fill({date:'2024-02-02',units:'35',flow:'10'});
+ await page.check('[name="approved"]');await save();
+ assert.equal(await page.evaluate(()=>journalFixture[3].investments201.insurance.netCents),11000);
+ assert.match(await page.innerText('.wd-chart'),/Variation hors apports/);
  await page.evaluate(()=>TraceWealth201.open('a2'));
  assert.equal(await page.locator('[data-w201="new-position"]').count(),0);
 }
@@ -555,6 +603,7 @@ async function run(){
     await page.locator('#w201-root').waitFor();
     await journalQA(page,label);
     await boardQA(page,label);
+    await transfersQA(page,label);
     assert.deepEqual(external.filter(url=>!url.startsWith('blob:')),[],label+' attempted external network request');
     assert.deepEqual(errors.filter(error=>!error.startsWith('request failed blob:')),[],label+' page error');
     console.log('QA_MOBILE_PASS '+label);
