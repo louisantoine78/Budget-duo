@@ -692,20 +692,18 @@
 #tr-month>div{padding:10px 12px}
 
 /* Suivi quotidien */
-#tq-summary[hidden],.w201 [data-uc-chart][hidden],.w201 #uc-profile[hidden],.w201 #uc-total[hidden]{display:none!important}
+.w201 [data-uc-chart][hidden],.w201 #uc-profile[hidden],.w201 #uc-total[hidden]{display:none!important}
 #homeReviewAccounts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px}
 .tq-bank,.tq-card,.tq-uc{border-radius:19px;border:1px solid #d6e5dc;background:#fffefa;min-width:0;padding:14px;color:#153f35;overflow-wrap:anywhere;box-shadow:0 4px 14px #143f3406}
 .tq-bank{display:flex;flex-direction:column;gap:7px;padding:12px}
 .tq-bank button,.tq-links button,.tq-pending,.tq-tabs button,.tq-actions button{background:none;color:#17553f;border:0;cursor:pointer;font:inherit;font-weight:650;font-size:13px;border-radius:12px;min-height:44px;padding:7px;overflow-wrap:anywhere}
 .tq-bank button:first-child{text-align:left;padding:0 0 5px;flex:1}
-.tq-bank small,.tq-bank b,.tq-bank strong,.tq-picker small,.tq-card small,.tq-deck>small{display:block;line-height:1.4}
-.tq-bank small,.tq-picker small,.tq-card small,.tq-deck>small{font-size:12px;color:#557267;font-weight:500}
+.tq-bank small,.tq-bank b,.tq-bank strong,.tq-card small,.tq-deck>small{display:block;line-height:1.4}
+.tq-bank small,.tq-card small,.tq-deck>small{font-size:12px;color:#557267;font-weight:500}
 .tq-bank strong,.tq-card strong{font-size:clamp(16px,4.7vw,22px);font-weight:730;font-variant-numeric:tabular-nums;letter-spacing:-.04em;margin-top:8px;color:#123e32}
-.tq-bank .tq-photo,.tq-actions button:first-child{background:#e5f3e9;color:#17553f}
+.tq-actions button:first-child{background:#e5f3e9;color:#17553f}
 .tq-bank .tq-pending,.tq-pending,.tq-alert{background:#fff0d9;color:#794505}
 .tq-pending{width:100%;margin-bottom:5px}
-.tq-more{margin-top:16px;border-top:1px solid #d6e5dc}
-.tq-more>summary{cursor:pointer;padding:16px 3px;font-weight:650;color:#275542}
 #activityImportCalendar{width:44px;min-width:44px;min-height:44px;padding:6px;border-radius:14px}
 #activityImportCalendar>span:not(:first-child){display:none}
 #activityImportCalendar .trace-activity-calendar-symbol{font-size:22px}
@@ -737,3 +735,38 @@
 .tq-uc legend{font-weight:650;font-size:14px}
 #uc-status{font-size:14px;font-weight:600;line-height:1.4}
 @media(max-width:385px){.tq-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}#homeReviewAccounts{grid-template-columns:repeat(2,minmax(0,1fr))}.tq-bank{padding:10px}}
+
+/* Un point de saisie commun et les soldes directement sur l’accueil. */
+#homeReviewAccounts[hidden],#t26-accounts[hidden],#t26-pending[hidden]{display:none!important}
+#homeReviewAccounts .tq-bank{gap:0;box-shadow:none;padding:12px}
+#homeReviewAccounts .tq-bank button:first-child{padding:0;display:grid;align-content:start;gap:3px}
+#homeReviewAccounts .tq-bank strong{margin-top:3px}
+#homeReviewAccounts .tq-pending{margin:8px 0 0}
+#traceIntlHome .t26-family{margin-top:10px;font-size:13px}
+#traceIntlHome .t26-family .trace-intl-accounts{display:grid;gap:6px}
+#traceIntlHome .t26-family .trace-intl-row{display:flex;justify-content:space-between;gap:6px;overflow-wrap:anywhere}
+#traceIntlHome .t26-family .trace-intl-row b{flex-shrink:0}
+.t26-add{color:#193f35;padding:0 0 12px}
+.t26-add h3{margin:18px 0 5px;font-weight:700;font-size:16px;letter-spacing:-.02em}
+.t26-add h3:first-child{margin-top:2px}
+.t26-add p,.t26-add small{font-size:13px;line-height:1.4;color:#536d62;margin:0}
+.t26-add>div{background:#fffefa;border:1px solid #dce7df;border-radius:17px;margin-top:10px;overflow:hidden}
+.t26-add .t26-choice{display:grid;grid-template-columns:30px minmax(0,1fr) 14px;align-items:center;width:100%;border:0;background:transparent;gap:10px;text-align:left;min-height:54px;padding:12px 14px;color:#19483a;font:inherit;cursor:pointer}
+.t26-add .t26-choice+.t26-choice{border-top:1px solid #e6ece5}
+.t26-add .t26-choice:active,.t26-add .t26-choice:focus-visible{background:#e8f4ec}
+.t26-choice svg{width:24px;height:24px}
+.t26-choice b,.t26-choice small{display:block;overflow-wrap:anywhere}
+.t26-choice b{font-size:15px;line-height:1.35}
+.t26-choice span:last-child{font-size:23px}
+.t26-limit{display:flex;align-items:center;min-height:44px;font-size:14px;gap:10px}
+.t26-who{margin:10px 0 0;padding:0;min-width:0;border:none}
+.t26-who legend{font-weight:650;font-size:13px}
+.t26-who>div{display:flex;gap:4px;padding:3px;border-radius:14px;margin-top:6px;background:#eef3ed}
+.tq-card .t26-who label{flex:1;min-width:0;position:relative;margin:0;cursor:pointer;display:flex}
+.t26-who input{opacity:0;position:absolute;width:1px;height:1px}
+.t26-who span{min-height:44px;display:flex;align-items:center;justify-content:center;text-align:center;padding:3px;border-radius:11px;width:100%;line-height:1.2;overflow-wrap:anywhere}
+.t26-who input:checked+span{background:#fff;box-shadow:0 1px 5px #163c3020;color:#145843}
+.t26-who input:focus-visible+span{outline:2px solid #20664c}
+#traceDayNotice{white-space:normal;text-align:center}
+#tq-drafts[data-has-transactions="false"]~.trace-review-account-label,
+#tq-drafts[data-has-transactions="false"]:not(:empty)~#importPendingTransactions{display:none!important}

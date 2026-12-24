@@ -33,15 +33,15 @@ function render(){
    (a.id===selectedAccount?' is-selected':'')+'" aria-pressed="'+(a.id===selectedAccount)+'">'+
    '<span class="trace-premium-account-name"><strong>'+esc(a.type==='card'?'Carte de crédit':a.type==='checking'?'Compte courant':a.name)+'</strong>'+
    '<small>'+esc(a.name)+'</small></span>'+
-   '<span class="trace-premium-account-pending">'+(a.pending?'<b>'+a.pending+'</b><small>à vérifier</small>':'<small>Aucun import en attente</small>')+'</span></button>').join('');
+   '<span class="trace-premium-account-pending">'+(a.pending?'<b>'+a.pending+'</b><small>à vérifier</small>':'<small></small>')+'</span></button>').join('');
  $('#importDrop')?.classList.toggle('hidden',!selectedAccount);
  if(!selectedAccount){
   root.innerHTML='<section class="trace-daily-panel">'+
-   '<div class="trace-daily-top"><div><span class="trace-kicker">IMPORTER · ÉTAPE 1</span>'+
+   '<div class="trace-daily-top"><div><span class="trace-kicker">SUIVI BANCAIRE</span>'+
    '<h2>Choisis ton compte</h2></div></div>'+
-   '<p class="trace-daily-sub">Choisis le compte d’origine, puis ajoute ses captures. Tu vérifieras ses transactions sans mélanger les deux comptes.</p>'+
+   '<p class="trace-daily-sub">Consulte les journées de chaque compte.</p>'+
    '<div class="trace-premium-account-options" role="group" aria-label="Choisir le compte à importer">'+accountChoices+'</div>'+
-   '<p class="trace-cal-legend-help">Les captures de la carte vont sur la carte. Celles du compte courant vont sur le compte courant.</p></section>';
+   '</section>';
   root.querySelectorAll('[data-calendar-account]').forEach(button=>button.addEventListener('click',()=>{
    selectedAccount=button.dataset.calendarAccount;selectedDay=null;dayActionsOpen=false;dayOperationsOpen=false;render();
   }));
@@ -82,29 +82,17 @@ function render(){
  root.innerHTML='<section class="trace-daily-panel">'+
   '<div class="trace-daily-top"><div><span class="trace-kicker">JOURNAL BANCAIRE</span><h2>Calendrier des imports</h2></div><span class="trace-daily-progress">'+completed+' / '+available+' jours validés</span></div>'+
    '<div class="trace-cal-month-control" style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin:10px 0 16px" role="group" aria-label="Mois des opérations"><button type="button" class="secondary" id="traceCalPrev" aria-label="Mois précédent">‹</button><strong>'+esc(new Intl.DateTimeFormat('fr-CA',{month:'long',year:'numeric'}).format(new Date(year,m,1)))+'</strong><button type="button" class="secondary" id="traceCalNext" aria-label="Mois suivant"'+(month>=today.slice(0,7)?' disabled':'')+'>›</button></div>'+
-  '<p class="trace-daily-sub">Étape 2 · Importe les captures du compte choisi, puis vérifie et valide ses opérations.</p>'+
-   (!activeAccount.opening?.date?'<p class="trace-cal-legend-help" role="status">Aucun solde de référence daté sur ce compte : toutes les dates d’import restent accessibles, mais le solde actuel restera inconnu jusqu’à sa saisie. <button type="button" class="secondary" id="traceBankBalanceSetup">Définir mon solde</button></p>':
-   '<p class="trace-cal-legend-help">Solde bancaire de référence : '+esc(dateLabel(activeAccount.opening.date))+' ('+(activeAccount.opening.mode==='end'?'fin de journée':'début de journée')+'). Tu peux aussi importer les journées antérieures : elles resteront historiques et ne modifieront pas ce solde. Pour les inclure dans le calcul, modifie ou supprime d’abord ce solde de référence dans Mes comptes. Cela ne change pas le début du budget. <button type="button" class="secondary" id="traceBankBalanceSetup">Modifier mon solde</button></p>')+
-  '<div class="trace-premium-account-header"><strong>Compte sélectionné</strong><small>Tu peux changer de compte ici</small></div>'+
+   (!activeAccount.opening?.date?'<p class="trace-cal-legend-help" role="status">Aucun solde de référence. Renseigne-le pour voir le solde actuel. <button type="button" class="secondary" id="traceBankBalanceSetup">Définir mon solde</button></p>':
+   '<p class="trace-cal-legend-help">Solde bancaire de référence : '+esc(dateLabel(activeAccount.opening.date))+' ('+(activeAccount.opening.mode==='end'?'fin de journée':'début de journée')+'). Les journées antérieures restent consultables sans modifier ce solde. <button type="button" class="secondary" id="traceBankBalanceSetup">Modifier mon solde</button></p>')+
   '<div class="trace-premium-account-options" role="group" aria-label="Changer le compte à importer">'+accountChoices+'</div>'+
-  '<div class="trace-premium-import-area">'+
-   '<div class="trace-premium-import-heading"><span class="trace-kicker">CAPTURES DE CE COMPTE UNIQUEMENT</span>'+
-    '<strong>'+esc(activeAccount.name)+'</strong></div>'+
-   '<p class="trace-premium-account-purpose">'+(activeAccount.type==='card'?
-     'Achats par carte de crédit. Le remboursement de cette carte depuis le courant ne crée pas de deuxième dépense.':
-     activeAccount.type==='checking'?
-     'Revenus, virements, achats par débit et remboursements de carte de crédit (hors budget).':
-     'Une capture reste associée à ce compte jusqu’à sa validation.')+'</p>'+
-   '<div class="trace-premium-import-actions"><button type="button" class="primary full" id="smartBatchStart">+ Importer sur '+esc(activeAccount.name)+'</button>'+
-    (smartPending.length?'<button type="button" class="secondary full" id="smartBatchOverview">Reprendre la vérification <span aria-hidden="true">›</span></button>':'')+
-   '</div></div>'+
+  (smartPending.length?'<button type="button" class="secondary full" id="smartBatchOverview">Vérifier les opérations en attente · '+smartPending.length+'</button>':'')+
   (smartUnknown?'<button type="button" class="trace-batch-undated" id="smartBatchUndated">⚠ '+smartUnknown+' ligne(s) sans date · Attribuer une journée ›</button>':'')+
   '<div class="trace-daily-legend" aria-label="États des journées">'+
     '<span><i class="cal-dot missing"></i> À renseigner</span>'+
     '<span><i class="cal-dot inprogress"></i> En cours</span>'+
     '<span><i class="cal-dot validated"></i> Validée</span></div>'+
   '<p class="trace-cal-legend-help">Une journée est validée seulement après ta confirmation, même sans mouvement.</p>'+
-  '<p class="trace-day-hint">Choisis une date pour consulter, importer ou valider ses opérations. Au clavier : flèches pour parcourir, Entrée pour ouvrir.</p>'+
+  '<p class="trace-day-hint">Choisis une journée pour la vérifier.</p>'+
   '<div class="trace-cal-grid"><div class="trace-cal-week">L</div><div class="trace-cal-week">M</div><div class="trace-cal-week">M</div><div class="trace-cal-week">J</div><div class="trace-cal-week">V</div><div class="trace-cal-week">S</div><div class="trace-cal-week">D</div>'+tiles.join('')+'</div>'+
   (gaps.length?'<div class="trace-gap-warning"><b>'+gaps.length+' jour'+(gaps.length>1?'s':'')+' à vérifier</b> entre les imports : '+gaps.map(x=>x.slice(8)+'/'+x.slice(5,7)).join(', ')+'. Tu peux continuer les autres imports normalement.</div>':'')+
   (last?'<div class="trace-last-import">Dernier import : '+esc(stamp(last.lastImportedAt))+' · opérations du '+esc(last.date)+'</div>':'<div class="trace-last-import">Aucun import enregistré pour ce compte.</div>')+
@@ -112,17 +100,14 @@ function render(){
    '<button type="button" tabindex="-1" class="trace-day-scrim" id="dayActionDismiss" aria-label="Fermer le menu de la journée"></button>'+
    '<section class="trace-day-drawer" id="traceDayAction" role="dialog" aria-modal="true" aria-labelledby="traceDayHeading">'+
     '<div class="trace-drawer-handle" aria-hidden="true"></div>'+
-    '<div class="trace-day-action-heading"><div><span class="trace-kicker">IMPORT DU JOUR</span><h3 id="traceDayHeading">'+esc(dateLabel(day))+'</h3>'+
+    '<div class="trace-day-action-heading"><div><span class="trace-kicker">SUIVI DU JOUR</span><h3 id="traceDayHeading">'+esc(dateLabel(day))+'</h3>'+
     '<small>'+esc(activeAccount.name)+'</small></div>'+
     '<button type="button" class="trace-day-drawer-close" id="dayActionClose" aria-label="Fermer">×</button></div>'+
     '<div class="trace-drawer-summary"><span class="trace-detail-pill trace-pill-'+tone+'">'+esc(toneLabels[tone])+'</span>'+
     '<span>'+(dayInfo.entry?.captureCount?Number(dayInfo.entry.captureCount)+' capture(s) · ':'')+dayInfo.confirmed+' validée(s) · '+dayInfo.pending+' en attente</span></div>'+ 
     (!bridge.afterBoundaryFor(selectedAccount,day)?'<p class="trace-cal-legend-help" role="note">Journée historique avant le solde de référence : tu peux importer et vérifier ses opérations, mais elles ne changent pas le solde actuel du compte. Modifie la référence dans Mes comptes si tu veux les intégrer au calcul.</p>':'')+
     (dayInfo.unresolved?'<p class="trace-day-unresolved">'+dayInfo.unresolved+' ligne(s) de capture écartée(s) ou incertaine(s). Vérifie-les avant de terminer la journée.</p>':'')+
-    (dayInfo.drafts?'<button type="button" id="smartDayReview" class="primary full trace-day-primary">Vérifier '+dayInfo.drafts+' opération(s) importée(s)</button>'+
-     '<button type="button" id="importSelectedDay" class="secondary full trace-day-import-alt">+ Ajouter des captures de ce jour</button>':
-     '<button type="button" id="importSelectedDay" class="primary full trace-day-primary">+ Importer des captures de ce jour</button>')+
-    '<p class="trace-day-drawer-caption">Plusieurs captures possibles · détection des doublons avant validation</p>'+
+    (dayInfo.drafts?'<button type="button" id="smartDayReview" class="primary full trace-day-primary">Vérifier les opérations · '+dayInfo.drafts+'</button>':'')+
     '<div class="trace-day-secondary">'+
      '<button type="button" id="dayActionView" class="secondary">'+(dayOperationsOpen?'Masquer les opérations':'Voir les opérations')+'</button>'+ 
      (dayInfo.unresolved?'<button type="button" id="clearDayAttention" class="secondary">J’ai revérifié les lignes</button>':'')+
@@ -148,17 +133,12 @@ function render(){
  $('#traceCalPrev')?.addEventListener('click',()=>changeMonth(-1));
  $('#traceCalNext')?.addEventListener('click',()=>changeMonth(1));
  $('#traceBankBalanceSetup')?.addEventListener('click',()=>bridge.openBankSettings?.());
- $('#smartBatchStart')?.addEventListener('click',()=>window.TraceSmartInbox?.start?.(selectedAccount));
- $('#smartBatchOverview')?.addEventListener('click',()=>window.TraceSmartInbox?.overview?.(selectedAccount));
+ $('#smartBatchOverview')?.addEventListener('click',()=>window.TraceSmartInbox?.review?.(selectedAccount));
  $('#smartBatchUndated')?.addEventListener('click',()=>window.TraceSmartInbox?.openUnknown?.(selectedAccount));
  root.querySelectorAll('[data-select-day]').forEach(b=>b.onclick=()=>{
   selectedDay=b.dataset.selectDay;dayActionsOpen=true;dayOperationsOpen=false;render();
-  $('#importSelectedDay')?.focus?.({preventScroll:true});
+  ($('#smartDayReview')||$('#dayActionView'))?.focus?.({preventScroll:true});
  });
- const openPicker=()=>{const input=$('#importFile');if(!day||!input)return;
-  input.dataset.preferredDate=day;input.dataset.preferredAccount=selectedAccount;input.value='';input.click();
- };
- $('#importSelectedDay')?.addEventListener('click',openPicker);
  $('#smartDayReview')?.addEventListener('click',()=>window.TraceSmartInbox?.openDay?.(selectedAccount,day));
  $('#dayActionView')?.addEventListener('click',()=>{dayOperationsOpen=!dayOperationsOpen;render();$('#dayActionView')?.focus?.({preventScroll:true});});
  const closeDayDialog=()=>{dayActionsOpen=false;dayOperationsOpen=false;render();root.querySelector('[data-select-day="'+day+'"]')?.focus?.({preventScroll:true});};
@@ -194,5 +174,5 @@ document.addEventListener('keydown',event=>{
  event.preventDefault();dayActionsOpen=false;dayOperationsOpen=false;render();
  const day=selectedDay;$('#importCalendar')?.querySelector?.('[data-select-day="'+day+'"]')?.focus?.({preventScroll:true});
 });
-window.TraceImportCalendar={render,selectedAccount:()=>selectedAccount,closeDayAction(){if(dayActionsOpen){dayActionsOpen=false;dayOperationsOpen=false;render();}},selectAccount(id){selectedAccount=id;selectedDay=null;dayActionsOpen=false;dayOperationsOpen=false;render();},openDayAction(accountId,date){selectedAccount=accountId;selectedDay=date;dayActionsOpen=true;dayOperationsOpen=false;render();}};
+window.TraceImportCalendar={render,selectedDate:()=>selectedDay,selectedAccount:()=>selectedAccount,closeDayAction(){if(dayActionsOpen){dayActionsOpen=false;dayOperationsOpen=false;render();}},selectAccount(id){selectedAccount=id;selectedDay=null;dayActionsOpen=false;dayOperationsOpen=false;render();},openDayAction(accountId,date){selectedAccount=accountId;selectedDay=date;dayActionsOpen=true;dayOperationsOpen=false;render();}};
 })();

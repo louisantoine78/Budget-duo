@@ -1,4 +1,4 @@
-(()=>{'use strict';window.__TRACE_BUILD__='5.37.25';window.__TRACE_PUBLIC_RELEASE__='2.0.2';
+(()=>{'use strict';window.__TRACE_BUILD__='5.37.26';window.__TRACE_PUBLIC_RELEASE__='2.0.2';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const now=new Date(),CM=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`;
 const money=v=>new Intl.NumberFormat('fr-CA',{style:'currency',currency:'CAD',maximumFractionDigits:0}).format(Number(v||0));
@@ -68,9 +68,8 @@ function traceTransferMatch(rows,from,to,date,debit,credit){
 }
 function renderTransferReminder(){
  const today=localDateISO(),n=traceTransferList().filter(x=>x.date<=today).length;
- const home=$('#traceDue'),activity=$('#traceTransfers');
+ const home=$('#traceDue');
  if(home){home.hidden=!n;home.textContent=n+' virement'+(n>1?'s':'')+' à confirmer ›';}
- if(activity)activity.textContent='Virements'+(n?' · '+n:'');
 }
 function openTraceTransfers(focus='',due=null){
  const I=window.TraceInternational,model=state,owner=me,today=localDateISO(),accounts=traceTransferAccounts(),
@@ -1052,34 +1051,7 @@ function openHomeReviewAccount(id){
   $$('[data-home-review-tx]').forEach(b=>b.onclick=()=>editTransaction(b.dataset.homeReviewTx,true));
   return;
  }
- showTab('import');window.TraceImportCalendar?.selectAccount?.(id);
-}
-/* Import coverage is a user-attested calendar, not bank synchronization.
-   Never infer that a quiet inbox is proof a bank statement is complete. */
-function renderHomeImportCoverage(){
- const node=$('#homeImportCoverage');
- if(!node)return;
- const accounts=visibleBankAccounts(me),today=localDateISO();
- if(!accounts.length){node.textContent='Aucun compte à suivre · ouvrir le calendrier';return;}
- const start=CM+'-01',end=today.startsWith(CM)?today:
-  today<start?'':CM+'-'+String(new Date(Number(CM.slice(0,4)),Number(CM.slice(5)),0).getDate()).padStart(2,'0');
- let due=0,checked=0,attention=0;
- if(end){
-  const numberOfDays=Number(end.slice(8));
-  for(const account of accounts){
-   for(let i=1;i<=numberOfDays;i++){
-    const date=CM+'-'+String(i).padStart(2,'0');
-    if(!afterBoundary(date,openingBoundary(account.id)))continue;
-    due++;
-    const info=importDayInfo(account.id,date);
-    if(info.pending||info.unresolved)attention++;
-    else if(['checked','empty'].includes(info.entry?.status))checked++;
-   }
-  }
- }
- const count=checked+' / '+due+' journées vérifiées';
- node.textContent=due?count+(attention?' · '+attention+' à contrôler':'')+' · '+accounts.length+' compte'+(accounts.length>1?'s':'') :
-  'Aucune journée à vérifier pour ce mois';
+ window.TraceImportCalendar?.selectAccount?.(id);openTraceImportWorkspace(row.csvReview?'monthly':'daily');
 }
 function renderHomeReview(){
  const rows=homeReviewAccounts(),active=new Set(visibleBankAccounts(me).map(a=>a.id)),
@@ -1090,38 +1062,43 @@ function renderHomeReview(){
    active.has(t.accountId)&&active.has(t.toAccountId)).length,
   total=rows.reduce((n,r)=>n+r.total,0)-twoLegged,
   ocrToReview=rows.reduce((n,r)=>n+r.unresolved,0);
- if(typeof renderHomeImportCoverage==='function')renderHomeImportCoverage();
- const badge=$('#pendingCountBadge'),summary=$('#pendingText'),root=$('#homeReviewAccounts');
- if(badge)badge.textContent=String(total);
- const compact=$('#tq-summary');
- if(compact)compact.hidden=rows.length>0;
+ const root=$('#homeReviewAccounts'),heading=$('#t26-accounts'),link=$('#t26-pending');
+ const couple=homeScope==='couple',todo=total||ocrToReview,shown=couple?rows.filter(r=>r.total||r.unresolved):rows;
+ if(link){
+  link.hidden=rows.filter(r=>r.total).length<2;
+  link.textContent=total+' à vérifier ›';
+ }
+ if(heading){
+  heading.hidden=couple&&!todo;
+  heading.querySelector('h2').textContent=couple?'Mes vérifications':'Mes comptes';
+ }
  const tab=$('#activityTabReview');
  if(tab?.dataset)tab.dataset.reviewCount=total?String(total):'';
  const drafts=$('#tq-drafts');
  if(drafts){
-  drafts.innerHTML=rows.filter(x=>x.drafts).map(x=>'<button class="tq-pending" data-tq-review="'+esc(x.id)+'">'+esc(x.name)+' · '+x.drafts+' à vérifier ›</button>').join('');
+  const csv=rows.reduce((n,x)=>n+x.csvReview,0);
+  drafts.dataset.hasTransactions=String(rows.some(x=>x.existing));
+  drafts.innerHTML=rows.filter(x=>x.drafts).map(x=>'<button class="tq-pending" data-tq-review="'+esc(x.id)+'">'+esc(x.name)+' · '+x.drafts+' à vérifier ›</button>').join('')+
+   (csv?'<button type="button" class="tq-pending" id="t26-csv">CSV · '+csv+' à vérifier ›</button>':'');
   drafts.querySelectorAll('[data-tq-review]').forEach(btn=>btn.onclick=()=>openHomeReviewAccount(btn.dataset.tqReview));
+  if(csv)$('#t26-csv').onclick=()=>openTraceImportWorkspace('monthly');
  }
- if(summary)summary.textContent=(total?total+' élément'+(total>1?'s':'')+
-  ' à vérifier · '+rows.filter(x=>x.total).length+' compte'+(rows.filter(x=>x.total).length>1?'s':''):
-  ocrToReview?'Des lignes OCR demandent une vérification':'Aucune opération en attente')+
-  (ocrToReview?' · '+ocrToReview+' ligne'+(ocrToReview>1?'s':'')+' OCR à contrôler':'');
  if(!root)return;
+ root.hidden=couple&&!todo;
  if(!rows.length){
-  root.innerHTML='<p class="empty-note">Ajoute un compte courant ou une carte depuis Profil → Mes comptes.</p>';return;
+  root.innerHTML='<button class="secondary full" id="t26-first">Ajouter mon premier compte</button>';
+  $('#t26-first').onclick=openAccountSettings;return;
  }
- root.innerHTML=rows.map(row=>{
+ root.innerHTML=shown.map(row=>{
   const a=visibleBankAccounts(me).find(x=>x.id===row.id),I=window.TraceInternational;
   const amount=accountEstimate(a),cur=I.currency(a),pending=row.total||row.unresolved;
   const label=row.type==='card'?'Carte de crédit':'Compte courant';
   return '<article class="tq-bank"><button type="button" data-tq-account="'+esc(row.id)+'"><small>'+label+' · '+esc(cur)+
    '</small><b>'+esc(row.name)+'</b><strong>'+(Number.isFinite(amount)?esc(I.money(amount,cur)):'Solde à définir')+'</strong></button>'+
-   '<button type="button" class="tq-photo" data-tq-photo="'+esc(row.id)+'" aria-label="Importer une capture pour '+esc(row.name)+'">＋ Capture</button>'+
    (pending?'<button type="button" class="tq-pending" data-home-review-account="'+esc(row.id)+'">'+
     (row.total?row.total+' à vérifier':'')+(row.unresolved?(row.total?' · ':'')+row.unresolved+' à relire':'')+' ›</button>':'')+'</article>';
  }).join('');
  root.querySelectorAll('[data-home-review-account]').forEach(btn=>btn.onclick=()=>openHomeReviewAccount(btn.dataset.homeReviewAccount));
- root.querySelectorAll('[data-tq-photo]').forEach(btn=>btn.onclick=()=>window.TraceSmartInbox.start(btn.dataset.tqPhoto));
  root.querySelectorAll('[data-tq-account]').forEach(btn=>btn.onclick=()=>openTraceAccountDetail(btn.dataset.tqAccount,{fromWealth:true,onBack:closeSheet}));
 }
 window.TraceHomeReview={refresh:renderHomeReview};
@@ -1743,8 +1720,7 @@ function internationalHome(){
   if(!accounts.some(a=>I.currency(a)!=='CAD')){
    const host=$('#traceIntlHome');
    host.onclick=event=>event.stopPropagation();
-   host.innerHTML='<details class="trace-intl-details"><summary>Voir les comptes du foyer · '+
-    accounts.length+' compte(s)</summary><div class="trace-intl-accounts">'+
+   host.innerHTML='<div class="t26-family" role="group" aria-label="Comptes du foyer"><div class="trace-intl-accounts">'+
     accounts.map(a=>{
      const native=accountEstimate(a);
      return '<div class="trace-intl-row"><span>'+esc(shortAccountLabel(a))+
@@ -1752,7 +1728,7 @@ function internationalHome(){
       (native===null||!Number.isFinite(Number(native))?'Solde inconnu':
        esc(I.money(native,I.currency(a))))+'</b></div>';
     }).join('')+'</div>'+
-    '<p class="trace-intl-foot">Vue du foyer en CAD · épargne et placements dans Patrimoine.</p></details>';
+    '<p class="trace-intl-foot">Vue du foyer en CAD · hors placements.</p></div>';
    return;
   }
   if(accounts.some(a=>I.currency(a)!=='CAD')){
@@ -1798,7 +1774,7 @@ function internationalHome(){
     warning.textContent=creditToReview?
      'Un avoir de carte apparent doit être vérifié avant de calculer la trésorerie du couple.':'';
    }
-   host.innerHTML='<details class="trace-intl-details"><summary>Voir les comptes du foyer · '+accounts.length+' compte(s)</summary>'+
+   host.innerHTML='<div class="t26-family" role="group" aria-label="Comptes du foyer">'+
     '<div class="trace-intl-accounts">'+snap.balances.map(x=>
     '<div class="trace-intl-row"><span>'+esc(x.name)+' <small>'+x.nativeCurrency+'</small></span><b>'+
     (x.balance===null?'Solde inconnu':I.money(x.balance,x.nativeCurrency))+'</b></div>').join('')+'</div>'+
@@ -1806,7 +1782,7 @@ function internationalHome(){
      'Situation incomplète · solde, taux, précision ou carte à contrôler')+'</p>'+
     '<p class="trace-intl-foot">Conversion indicative en CAD · taux : '+
     (missingCurrency.map(c=>internationalQuotes[c]?.date?c+' '+internationalQuotes[c].date:c+' manquant').join(' · '))+
-    ' · Épargne et placements dans Patrimoine.</p></details>';
+    '</p></div>';
    return;
   }
  }
@@ -2037,34 +2013,49 @@ function manualCategories(type){
 
 /* TRACE 5.37 — one entry for manual additions and safe document imports. */
 function openTraceAddMenu(){
- openSheet('Ajouter',
-  '<div class="trace-add-choice-list" role="group" aria-label="Que souhaites-tu ajouter ?">'+
-  '<button type="button" class="trace-add-choice" id="traceAddManual"><span class="trace-add-choice-symbol" aria-hidden="true">＋</span><strong>Nouvelle opération</strong><small>Dépense, revenu, virement ou remboursement</small><span class="trace-add-choice-chevron" aria-hidden="true">›</span></button>'+
-  '<button type="button" class="trace-add-choice" id="traceAddImport"><span class="trace-add-choice-symbol" aria-hidden="true">↓</span><strong>Importer des opérations</strong><small>Captures, CSV ou relevés PDF</small><span class="trace-add-choice-chevron" aria-hidden="true">›</span></button></div>');
- $('#traceAddManual').onclick=()=>openManualTransaction();
- $('#traceAddImport').onclick=()=>{
-  openSheet('Importer',
-   '<div class="trace-add-choice-list" role="group" aria-label="Choisir le type de document">'+
-   '<button type="button" class="trace-add-choice" id="traceAddDaily"><span class="trace-add-choice-symbol" aria-hidden="true">▤</span><strong>Opérations quotidiennes</strong><small>Captures et suivi par compte</small><span class="trace-add-choice-chevron" aria-hidden="true">›</span></button>'+
-   '<button type="button" class="trace-add-choice" id="traceAddMonthly"><span class="trace-add-choice-symbol" aria-hidden="true">≡</span><strong>Relevé mensuel</strong><small>CSV ou PDF · validation manuelle</small><span class="trace-add-choice-chevron" aria-hidden="true">›</span></button>'+
-   '<button type="button" class="trace-add-choice" id="traceAddPortfolioCapture"><span class="trace-add-choice-symbol" aria-hidden="true">▧</span><strong>Capture de portefeuille</strong><small>Positions, cours et espèces · vérification avant sauvegarde</small><span class="trace-add-choice-chevron" aria-hidden="true">›</span></button></div>');
-  $('#traceAddDaily').onclick=traceCapturePicker;
-  $('#traceAddMonthly').onclick=()=>openTraceImportWorkspace('monthly');
-  $('#traceAddPortfolioCapture').onclick=()=>{try{window.TracePortfolioCapture?.open();}catch(error){console.error('Import portefeuille indisponible',error);openSheet('Capture indisponible','<p class="empty-note">Recharge TRACE puis réessaie. Aucune donnée modifiée.</p>');}};
+ const accounts=visibleBankAccounts(me);
+ const icons={
+  checking:'M3 9h18L12 3 3 9ZM5 12v6m5-6v6m4-6v6m5-6v6M3 21h18',
+  card:'M3 5h18v14H3zM3 10h18M6 15h4',
+  manual:'M4 16 16 4l4 4L8 20H4zM13 7l4 4',
+  transfer:'M3 7h17l-4-4M21 17H4l4 4',
+  file:'M5 3h10l4 4v14H5zM14 3v6h5M9 13h6m-6 4h6'
  };
-}
-function traceCapturePicker(){
- const rows=homeReviewAccounts();
- if(!rows.length)return openTraceImportWorkspace('daily');
- openSheet('Importer une capture','<div class="tq-picker"><p>Choisis le compte indiqué sur la capture.</p>'+
-  rows.map(row=>'<div class="wd-card"><button class="trace-list-btn" data-pick-photo="'+esc(row.id)+'"><span><b>'+esc(row.name)+
-   '</b><small>'+(row.type==='card'?'Carte de crédit':'Compte courant')+' · '+esc(window.TraceInternational.currency(state.accounts.find(x=>x.id===row.id)))+
-   '</small></span><b>Photos ›</b></button>'+
-   (row.drafts?'<button class="tq-pending" data-pick-draft="'+esc(row.id)+'">Reprendre · '+row.drafts+' à vérifier ›</button>':'')+'</div>').join('')+
-  '<button type="button" class="secondary full" id="tq-monthly">Relevé CSV ou PDF</button></div>');
- $$('[data-pick-photo]').forEach(btn=>btn.onclick=()=>{closeSheet();window.TraceSmartInbox.start(btn.dataset.pickPhoto);});
- $$('[data-pick-draft]').forEach(btn=>btn.onclick=()=>{closeSheet();window.TraceSmartInbox.review(btn.dataset.pickDraft);});
- $('#tq-monthly').onclick=()=>openTraceImportWorkspace('monthly');
+ const item=(attr,icon,title,sub='')=>'<button type="button" class="t26-choice" '+attr+'>'+
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+icons[icon]+'"/></svg>'+
+  '<span><b>'+esc(title)+'</b>'+(sub?'<small>'+esc(sub)+'</small>':'')+'</span><span aria-hidden="true">›</span></button>';
+ const photos=accounts.map(a=>{
+  const card=accountType(a)==='card';
+  return item('data-pick-photo="'+esc(a.id)+'"',card?'card':'checking',shortAccountLabel(a),
+   (card?'Carte de crédit':'Compte courant')+' · '+window.TraceInternational.currency(a));
+ }).join('');
+ const due=traceTransferList().filter(x=>x.date<=localDateISO()).length;
+ const activeCalendar=$('.page.active[data-page="activity"] #activityImport[data-import-mode="daily"]:not(.hidden)');
+ const day=activeCalendar&&window.TraceImportCalendar?.selectedDate?.();
+ const limit=day?'<label class="t26-limit"><input type="checkbox" id="t26-limit"> Limiter au '+esc(day.split('-').reverse().join('/'))+'</label>':'';
+ openSheet('Ajouter','<section class="t26-add"><h3>Captures bancaires</h3>'+
+  (photos?'<p>Choisis le compte pour ouvrir tes photos.</p>'+limit+'<div>'+photos+'</div>':
+   item('id="t26-setup"','checking','Créer un compte bancaire'))+
+  '<h3>Autres opérations</h3><div>'+
+  item('id="traceAddManual"','manual','Saisie manuelle')+
+  item('id="traceTransfers"','transfer','Virements',due?due+' à confirmer':'Ponctuels ou programmés')+
+  item('id="traceAddMonthly"','file','Relevé mensuel','CSV ou PDF')+'</div></section>');
+ $$('[data-pick-photo]').forEach(btn=>btn.onclick=()=>{
+  const id=btn.dataset.pickPhoto;
+  if(!visibleBankAccounts(me).some(a=>a.id===id))return openTraceAddMenu();
+  const scoped=day&&$('#t26-limit')?.checked;
+  closeSheet();
+  if(scoped){
+   const input=$('#importFile');
+   window.TraceImportCalendar.selectAccount(id);
+   input.dataset.preferredDate=day;input.dataset.preferredAccount=id;input.value='';input.click();return;
+  }
+  window.TraceSmartInbox.start(id);
+ });
+ if($('#t26-setup'))$('#t26-setup').onclick=openAccountSettings;
+ $('#traceAddManual').onclick=()=>openManualTransaction();
+ $('#traceTransfers').onclick=()=>openTraceTransfers();
+ $('#traceAddMonthly').onclick=()=>openTraceImportWorkspace('monthly');
 }
 function traceImportAccountChoices(){
  const el=$('#traceImportAccountSelection');
@@ -2092,6 +2083,8 @@ function openTraceImportWorkspace(mode='daily'){
  $('#traceImportDaily').setAttribute('aria-pressed',String(!monthly));
  $('#traceImportMonthly').setAttribute('aria-pressed',String(monthly));
  const chooser=$('#traceImportAccountSelection');
+ $('#importFile').accept=monthly?'.csv,text/csv':'image/*,.png,.jpg,.jpeg,.webp,.heic,.heif';
+ $('#importFile').multiple=!monthly;
  chooser.hidden=!monthly;
  if(monthly){
   traceImportAccountChoices();
@@ -5129,7 +5122,7 @@ async function smartStageRows(accountId,fileName,rows){
   if(date)dates.add(date);else unknown++;
  }
  for(const date of dates){try{await recordDayImport(accountId,date,'image');}catch(e){console.warn('Calendrier non mis à jour',e);}}
- window.TraceImportCalendar?.render?.();return{added,unknown,recovered,matched,suppressed,dates:[...dates]};
+ window.TraceImportCalendar?.render?.();return{added,unknown,recovered,matched,suppressed,dates:[...dates],draftIds:[...usedDrafts]};
 }
 async function smartSaveDraft(id,patch){
  const old=state.smartImports.find(d=>d.id===id&&d.kind==='smart_draft'&&d.status==='pending');
@@ -5940,7 +5933,7 @@ function showTab(t){
  const sharing=$('#activitySharing');if(sharing)sharing.classList.toggle('hidden',tab!=='sharing');
  const period=$('#activityPeriodControl');if(period)period.classList.toggle('hidden',tab==='sharing'||tab==='review'||tab==='import');
  const tabs=$('#activityTabs');if(tabs)tabs.classList.toggle('hidden',tab==='import');
- const title=$('#activityPageTitle');if(title)title.textContent=tab==='import'?'Importer':'Activité';
+ const title=$('#activityPageTitle');if(title)title.textContent=tab==='import'?'Suivi bancaire':'Activité';
  const calendarAccess=$('#activityImportCalendar');if(calendarAccess)calendarAccess.classList.toggle('hidden',tab==='import');
  const plus=$('#quickAdd'),activityNav=$('[data-nav="activity"]');
  plus?.classList.toggle('active',tab==='import');
@@ -7677,11 +7670,8 @@ function bind(){$('#closeSheet').onclick=closeSheet;$('#sheetBackdrop').onclick=
   navigate(b.dataset.nav);
   if(b.dataset.nav==='activity')showTab('transactions');
  });$$('[data-go]').forEach(b=>b.onclick=()=>{if(b.dataset.go==='review'){navigate('activity');showTab('review');}else navigate(b.dataset.go);});$('#quickAdd').onclick=openTraceAddMenu;
- if($('#traceTransfers'))$('#traceTransfers').onclick=()=>openTraceTransfers();
  if($('#traceDue'))$('#traceDue').onclick=()=>openTraceTransfers();
- if($('#traceEntry'))$('#traceEntry').onclick=()=>openManualTransaction();
- if($('#traceImport'))$('#traceImport').onclick=traceCapturePicker;
- $('#homeAccountsBtn').onclick=openAccountsOverview;$('#homeBudgetShortcut').onclick=()=>navigate('budget');$('#homeImportCalendar').onclick=()=>openTraceImportWorkspace('daily');$('#activityImportCalendar')?.addEventListener('click',()=>openTraceImportWorkspace('daily'));$('#profileBtn').onclick=profile;$('#analysisBtn').onclick=analysis;$('#homeTrendCard').onclick=analysis;$('#shareCard').onclick=openActivitySharing;$('#shareOpen').onclick=openActivitySharing;$$('[data-kpi]').forEach(b=>b.onclick=()=>detail(b.dataset.kpi));$$('#homeScope .seg').forEach(b=>b.onclick=()=>{homeScope=b.dataset.scope;renderHome();});document.querySelectorAll('#budgetScope .seg').forEach(b=>b.onclick=()=>{budgetScope=b.dataset.scope;renderBudget();});$('#budgetMonthPicker')?.addEventListener('change',e=>setBudgetMonth(e.target.value));$('#budgetCurrentMonth')?.addEventListener('click',()=>setBudgetMonth(CM));$('#budgetCopyPrevious')?.addEventListener('click',copyPreviousBudget);$$('#wealthScope .seg').forEach(b=>b.onclick=()=>{wealthScope=b.dataset.scope;renderWealth();});$$('#activityTabs .tab').forEach(b=>{
+ $('#homeAccountsBtn').onclick=openAccountsOverview;$('#homeBudgetShortcut').onclick=()=>navigate('budget');$('#activityImportCalendar')?.addEventListener('click',()=>openTraceImportWorkspace('daily'));$('#profileBtn').onclick=profile;$('#analysisBtn').onclick=analysis;$('#homeTrendCard').onclick=analysis;$('#shareCard').onclick=openActivitySharing;$('#shareOpen').onclick=openActivitySharing;$$('[data-kpi]').forEach(b=>b.onclick=()=>detail(b.dataset.kpi));$$('#homeScope .seg').forEach(b=>b.onclick=()=>{homeScope=b.dataset.scope;renderHome();});document.querySelectorAll('#budgetScope .seg').forEach(b=>b.onclick=()=>{budgetScope=b.dataset.scope;renderBudget();});$('#budgetMonthPicker')?.addEventListener('change',e=>setBudgetMonth(e.target.value));$('#budgetCurrentMonth')?.addEventListener('click',()=>setBudgetMonth(CM));$('#budgetCopyPrevious')?.addEventListener('click',copyPreviousBudget);$$('#wealthScope .seg').forEach(b=>b.onclick=()=>{wealthScope=b.dataset.scope;renderWealth();});$$('#activityTabs .tab').forEach(b=>{
  b.onclick=()=>showTab(b.dataset.tab);
  b.onkeydown=e=>activityTabKey(e,b);
 });$('#activityMonthPicker')?.addEventListener('change',e=>setActivityMonth(e.target.value));$('#activityPrevMonth')?.addEventListener('click',()=>setActivityMonth(monthOffset(activityMonth,-1)));$('#activityNextMonth')?.addEventListener('click',()=>setActivityMonth(monthOffset(activityMonth,1)));$('#activityCurrentMonth')?.addEventListener('click',()=>setActivityMonth(CM));$('#annualBudgetDetails').onclick=openAnnualBudgetAnalysis;$('#annualBudgetCard').onclick=openAnnualBudgetAnalysis;if($('#addAsset'))$('#addAsset').onclick=openInvestmentAccountAdd;if($('#wealthAnalysis'))$('#wealthAnalysis').onclick=openPortfolioAnalysis;if($('#wealthChart'))$('#wealthChart').onclick=openPortfolioAnalysis;trace202BindWealthActions();$('#activityImportBack')?.addEventListener('click',()=>showTab('transactions'));$('#traceImportDaily')?.addEventListener('click',()=>openTraceImportWorkspace('daily'));$('#traceImportMonthly')?.addEventListener('click',()=>openTraceImportWorkspace('monthly'));$('#chooseImport').onclick=()=>{const input=$('#importFile'),accountId=window.TraceImportCalendar?.selectedAccount?.();if(!accountId||!visibleBankAccounts(me).some(a=>a.id===accountId)){traceNotice('Choisis d’abord le compte bancaire dans Importer.');return;}delete input.dataset.preferredDate;input.dataset.preferredAccount=accountId;input.value='';input.click();};$('#importFile').onchange=e=>{importFile(e.target.files?.[0]);e.target.value='';};if(internationalPreviewMode())window.TraceMonthlyStatementUI?.mount?.({
@@ -7771,6 +7761,14 @@ window.TraceBankBridge={
  openBatchReview:openImportBatchReview,
  importCategoryOptions:(type)=>manualCategories(type).map(c=>({id:c.id,name:c.name})),
  suggestImportCategory:(row)=>suggestImportCategory({...row,amountCAD:row.amountCAD??row.amount}).categoryId,
+ suggestedRecipient:(accountId,name)=>{
+  const key=normalizedMerchant(name);
+  if(!key||!visibleBankAccounts(me).some(a=>a.id===accountId))return me;
+  const last=state.transactions.filter(t=>t.status==='confirmed'&&t.type==='expense'&&
+   t.accountId===accountId&&t.payerId===me&&normalizedMerchant(t.name)===key)
+   .sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,3);
+  return last.length>=2&&last.every(x=>x.beneficiary==='couple')&&(state.household.workspaceMembers||[]).length===2?'couple':me;
+ },
  importRecipients:()=>[{id:me,name:'Moi'},{id:'couple',name:'Nous deux'},{id:partner,name:shortMemberName(partner)},{id:'custom',name:'Avec amis / personnalisé'}],
  async quickFinalizeApproved(items){
   // This is invoked only by the explicit "Importer et valider" interaction.
@@ -7925,7 +7923,7 @@ function bootTrace(){
     if(msg)msg.textContent='Trace n’a pas pu démarrer. Recharge la page.';
   }
 }
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){checkCurrentBuild();verifyActiveHousehold();if(me&&$('#traceTransfers'))renderTransferReminder();}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){checkCurrentBuild();verifyActiveHousehold();if(me&&$('#traceDue'))renderTransferReminder();}});
 if(document.readyState==='loading'){
   document.addEventListener('DOMContentLoaded',bootTrace,{once:true});
 }else{

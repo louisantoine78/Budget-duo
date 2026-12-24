@@ -49,7 +49,10 @@ const server=http.createServer((req,res)=>{
 });
 const wait=page=>page.waitForTimeout(100);
 async function upload(page,name){
- await page.locator('#smartBatchStart').click();
+ await page.tap('#quickAdd');
+ assert.equal(await page.locator('[data-pick-photo]').count(),2);
+ assert.equal(await page.evaluate(()=>document.querySelector('.t26-add').scrollWidth<=innerWidth+2),true);
+ await page.tap('[data-pick-photo="card"]');
  await page.locator('#traceSmartFiles').setInputFiles({
   name,mimeType:'image/png',buffer:Buffer.from('fictional screenshot bytes')
  });
@@ -68,7 +71,21 @@ async function upload(page,name){
    return route.continue();
   });
   await page.goto('http://127.0.0.1:'+server.address().port+'/');
+  const app=fs.readFileSync(path.join(root,'v5-app-5.37.0.js'),'utf8');
+  const menu=app.slice(app.indexOf('function openTraceAddMenu()'),app.indexOf('function traceImportAccountChoices()'));
+  await page.addStyleTag({path:path.join(root,'trace-wealth-201.css')});
+  await page.addScriptTag({content:`(()=>{
+   const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],me='la',esc=String;
+   document.body.insertAdjacentHTML('afterbegin','<button id="quickAdd">Ajouter</button><div id="test-sheet"></div>');
+   const visibleBankAccounts=()=>[...TraceBankBridge.accounts(),{id:'bank',name:'Compte bancaire de test',type:'checking',currency:'EUR'}];
+   const accountType=a=>a.type,shortAccountLabel=a=>a.name,traceTransferList=()=>[],localDateISO=()=>'2026-11-12';
+   const openSheet=(_,html)=>$('#test-sheet').innerHTML=html,closeSheet=()=>$('#test-sheet').innerHTML='';
+   window.TraceInternational={currency:a=>a.currency};
+   ${menu}
+   $('#quickAdd').onclick=openTraceAddMenu;
+  })();`});
   await page.locator('[data-calendar-account="card"]').click();
+  assert.equal(await page.locator('#smartBatchStart').count(),0);
   assert.equal(await page.locator('[data-select-day="2026-11-02"]').isDisabled(),false,
    'A card with no initial balance must not inherit Nov 10 as its cutoff');
   await page.locator('#traceCalPrev').click();
@@ -114,13 +131,12 @@ async function upload(page,name){
   assert.equal(await page.evaluate(()=>window.__staged.length),2,'Unbilled authorization must not be staged');
   assert.match(await page.locator('.trace-smart-intro').innerText(),/autorisation/i);
   await page.tap('#smartDone');
-  await page.addStyleTag({path:path.join(root,'trace-wealth-201.css')});
   for(const file of ['trace-international-1.0.0.js','trace-import-guide-1.2.1.js']){
    await page.addScriptTag({path:path.join(root,file)});
   }
   await page.evaluate(()=>{
    document.querySelector('#traceSmartOverlay').classList.add('trace-smart-overlay');
-   window.__staged=[];window.savedQuick=[];
+   window.__staged=[{id:'old',accountId:'card',date:'2026-11-10',name:'Ancien brouillon',type:'expense',amount:3}];window.savedQuick=[];
    Object.assign(window.TraceBankBridge,{
     currentOwner:()=> 'la',importRecipients:()=>[{id:'la',name:'Moi'},{id:'couple',name:'Nous deux'}],
     smartDuplicateMatches:d=>d==='copy'?[{status:'recorded'}]:[],
@@ -137,10 +153,12 @@ async function upload(page,name){
   assert.equal(await page.locator('#tq-cat').isVisible(),true,await page.innerText('#tq-card'));
   assert.equal(await page.inputValue('#tq-cat'),'food');
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);
-  await page.selectOption('#tq-who','couple');
+  assert.match(await page.innerText('#smartTitle'),/1 \/ 1/);
+  await page.locator('.t26-who label').filter({hasText:'Nous deux'}).tap();
   await page.tap('#tq-yes');
   assert.deepEqual(await page.evaluate(()=>savedQuick.map(x=>[x.categoryId,x.amount,x.beneficiary])),[['food',20.98,'couple']]);
-  await page.tap('#tq-end');
+  assert.equal(await page.locator('#traceSmartOverlay').isVisible(),false);
+  assert.match(await page.innerText('#traceDayNotice'),/en attente/);
   await page.evaluate(()=>{
    window.__staged=['later','copy','approve','remove'].map(id=>({id,accountId:'card',date:'2026-11-12',amount:12,name:'Repas test',bankDirection:'out',type:'expense'}));
    TraceSmartInbox.review('card');
@@ -163,7 +181,8 @@ async function upload(page,name){
   await page.tap('#tq-confirm');
   assert.deepEqual(await page.evaluate(()=>window.__staged.map(x=>x.id)),['later','copy']);
   assert.equal(await page.evaluate(()=>savedQuick.length),2);
-  await page.tap('#tq-end');
+  assert.equal(await page.locator('#traceSmartOverlay').isVisible(),false);
+  assert.match(await page.innerText('#traceDayNotice'),/en attente/);
   await page.evaluate(()=>{
    window.__staged=[{id:'unknown',accountId:'card',date:'2026-11-12',amount:12,name:'Repas test',bankDirection:'out',type:'unknown'}];
    TraceSmartInbox.review('card');

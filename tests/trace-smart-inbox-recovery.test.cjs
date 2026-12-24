@@ -115,3 +115,28 @@ test('two identical refunds from one screenshot stay as two distinct drafts, and
  assert.equal(third.matched,1);
  assert.equal(third.suppressed,1,'one completed line cannot consume both identical rows');
 });
+
+test('Ajouter ouvre les photos du compte sans menus en cascade et le suivi reste visible',()=>{
+ const app=fs.readFileSync(path.join(__dirname,'..','v5-app-5.37.0.js'),'utf8');
+ const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
+ const home=html.slice(html.indexOf('data-page="home"'),html.indexOf('data-page="budget"'));
+ assert.doesNotMatch(home,/<details|homeImportCalendar|data-tq-photo/);
+ assert.match(home,/id="homeTrendCard"/);assert.match(home,/id="shareCard"/);
+ assert.doesNotMatch(html,/id="traceImport"|id="traceEntry"/);
+ assert.doesNotMatch(app,/data-tq-photo|id="traceAddDaily"|traceCapturePicker/);
+ assert.equal(app.split('window.TraceSmartInbox.start(').length,2);
+});
+test('la suggestion de partage tient compte du compte, du payeur et des achats confirmés',()=>{
+ const app=fs.readFileSync(path.join(__dirname,'..','v5-app-5.37.0.js'),'utf8');
+ const code=app.slice(app.indexOf('suggestedRecipient:'),app.indexOf('importRecipients:',app.indexOf('suggestedRecipient:')));
+ const sample={name:'Test',type:'expense',accountId:'checking',date:'2026-03-01',payerId:'la',status:'confirmed',beneficiary:'couple'};
+ const state={transactions:[sample],household:{workspaceMembers:[{},{}]}};
+ const suggest=Function('state','me','visibleBankAccounts','normalizedMerchant','return ({'+code+'}).suggestedRecipient')(state,'la',()=>[{id:'checking'}],s=>s);
+ for(const partial of [{accountId:'card'},{payerId:'partner'},{status:'pending'},{type:'income'},{name:'Autre'}]){
+  state.transactions=[sample,{...sample,...partial}];assert.equal(suggest('checking','Test'),'la');
+ }
+ state.transactions=[sample,{...sample,date:'2026-04-02'}];
+ assert.equal(suggest('checking','Test'),'couple');
+ state.transactions.push({...sample,date:'2026-05-01',beneficiary:'la'});
+ assert.equal(suggest('checking','Test'),'la');
+});
