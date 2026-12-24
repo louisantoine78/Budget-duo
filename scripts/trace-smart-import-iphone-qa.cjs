@@ -31,7 +31,7 @@ const html=[
  'window.TraceBankDocuments={',
  'async extract(file){const n=file.name;const count=window.__attempts[n]=(window.__attempts[n]||0)+1;',
  'if(n.startsWith("fail")||(n.startsWith("retry")&&count===1))throw Error("OCR indisponible sur cette capture test");',
- 'const row={date:"2026-11-12",name:"Restaurant test",amount:20.98,bankDirection:"out"};',
+ 'const row={date:"2026-11-12",name:"Restaurant test",amount:20.98,type:"expense",bankDirection:"out"};',
  'if(n.startsWith("unbilled"))return{text:"Autorisées non facturées",structuredCandidates:[{...row,authorizationPending:true}],quality:{}};',
  'return{text:"Novembre 2026",structuredCandidates:[row],quality:{}};',
  '},sourceAccountHints(){return{currency:"CAD",kind:"card"};},extractCandidates(){return{candidates:[]};}};',
@@ -61,6 +61,7 @@ async function upload(page,name){
   browser=await webkit.launch({headless:true});
   const context=await browser.newContext({viewport:{width:393,height:852},deviceScaleFactor:3,isMobile:true,hasTouch:true});
   const page=await context.newPage();
+  page.on('pageerror',err=>console.log('Page error',err.message));
   await page.route('**/*',route=>{
    const u=new URL(route.request().url());
    if(u.hostname!=='127.0.0.1')return route.abort();
@@ -132,7 +133,8 @@ async function upload(page,name){
    });
   });
   await upload(page,'quick.png');
-  await page.locator('#tq-cat').waitFor({timeout:4000});
+  await page.locator('#tq-card').waitFor({timeout:4000});
+  assert.equal(await page.locator('#tq-cat').isVisible(),true,await page.innerText('#tq-card'));
   assert.equal(await page.inputValue('#tq-cat'),'food');
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);
   await page.selectOption('#tq-who','couple');
@@ -161,6 +163,13 @@ async function upload(page,name){
   await page.tap('#tq-confirm');
   assert.deepEqual(await page.evaluate(()=>window.__staged.map(x=>x.id)),['later','copy']);
   assert.equal(await page.evaluate(()=>savedQuick.length),2);
+  await page.tap('#tq-end');
+  await page.evaluate(()=>{
+   window.__staged=[{id:'unknown',accountId:'card',date:'2026-11-12',amount:12,name:'Repas test',bankDirection:'out',type:'unknown'}];
+   TraceSmartInbox.review('card');
+  });
+  assert.match(await page.innerText('#tq-card'),/nature et le sens/);
+  await swipe(120);assert.equal(await page.evaluate(()=>savedQuick.length),2);
   console.log('PASS Quick capture: review, category, sharing, postpone, swipe, duplicate lock and exclusion');
   await context.close();
   console.log('PASS Safari iPhone: missing bank balance, past months, failed OCR, manual fallback, retry, unbilled exclusion');

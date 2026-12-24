@@ -37,6 +37,8 @@ test('parses real-format cropped broker screenshots without inventing hidden hol
  assert.equal(p.rows[0].valuationCents,56334);
  assert.equal(p.rows[4].valuationCents,103800);
  assert.equal(p.rows[3].truncated,true);
+ const classify=require('../trace-wealth-201.js').capturedType;
+ assert.deepEqual(p.rows.map(r=>classify(r.name)),['Action','Action','ETF','ETF','Action']);
  assert.ok(p.warnings.some(x=>x.includes('capture ne couvre pas tous les titres')));
 });
 test('rejects ambiguous or impossible data and never synthesizes prices',()=>{
