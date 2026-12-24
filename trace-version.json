@@ -1,5 +1,5 @@
 {
   "entry": "index.html",
-  "build": "5.37.26",
-  "release": "TRACE 2.0.2 — Accueil et ajout simplifiés"
+  "build": "5.37.27",
+  "release": "TRACE 2.0.2 — Lecture des captures et choix guidés"
 }

@@ -140,3 +140,20 @@ test('la suggestion de partage tient compte du compte, du payeur et des achats c
  state.transactions.push({...sample,date:'2026-05-01',beneficiary:'la'});
  assert.equal(suggest('checking','Test'),'la');
 });
+
+test('Les corrections de commerçant restent limitées au compte et aux dépenses confirmées',()=>{
+ const app=fs.readFileSync(path.join(__dirname,'..','v5-app-5.37.0.js'),'utf8');
+ const code=app.slice(app.indexOf('function suggestImportCategory('),app.indexOf('function openImportBatchReview('));
+ const state={categories:['cat1','cat2'].map(id=>({id,type:'expense'})),transactions:[],smartImports:[]};
+ const suggest=Function('state','normalizedMerchant',code+';return suggestImportCategory')(state,s=>s.toLowerCase());
+ const row={type:'expense',accountId:'a',name:'Achat Cafe f1ctif'};
+ const tx={id:'a1',type:'expense',accountId:'a',status:'confirmed',categoryId:'cat1',name:'Café fictif'};
+ state.transactions.push(tx);
+ state.smartImports.push({kind:'smart_draft',status:'done',transactionId:tx.id,accountId:'a',raw:'Cafe f1ctif | 2026-10-10'});
+ assert.equal(suggest(row).categoryId,'cat1');
+ assert.equal(suggest({...row,accountId:'b'}).categoryId,'');
+ state.transactions.push({...tx,id:'a2',name:row.name,categoryId:'cat2',status:'pending'});
+ assert.equal(suggest(row).categoryId,'cat1');
+ state.transactions[1].status='confirmed';
+ assert.equal(suggest(row).categoryId,'');
+});

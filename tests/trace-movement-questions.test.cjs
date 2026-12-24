@@ -62,7 +62,7 @@ test('advanced stored nature remains visible without changing selection',()=>{
 });
 test('index loads questions before app and smart imports; both screens use guide',()=>{
  const html=read('index.html'),app=read('v5-app-5.37.0.js'),inbox=read('trace-smart-inbox-3.5.0.js');
- const tag='trace-movement-questions-1.0.0.js?v=5.37.19';
+ const tag='trace-movement-questions-1.0.0.js?v=5.37.27';
  assert.ok(html.indexOf(tag)>0&&html.indexOf(tag)<html.indexOf('v5-app-5.37.0.js'));
  assert.ok(html.indexOf(tag)<html.indexOf('trace-smart-inbox-3.5.0.js'));
  assert.ok(app.includes("$('#smartMovementQuestions')"));
@@ -70,3 +70,19 @@ test('index loads questions before app and smart imports; both screens use guide
  assert.ok(inbox.includes("select.dispatchEvent(new Event('change',{bubbles:true}))"));
 });
 console.log(tests+' question-guide checks passed');
+
+test('Les remboursements et paiements de carte demandent un choix explicite',()=>{
+ for(const [text,dir,example] of [['Dépôt direct / Sun Life','in','pass_through_reimbursement'],
+  ['Remboursement de dépenses / Société exemple','in','employer_reimbursement'],
+  ['Paiement / American Express','out','external_card_payment'],['AMEX payment','out','external_card_payment']]){
+  assert.equal(G.safeForQuickApproval('checking','expense',text),false);
+  assert.equal(G.suggest('checking','expense',text),'');
+  const prompt=Q.promptFor('checking',dir,text);
+  assert.ok(prompt.answers.some(x=>x[0]===example));
+  assert.ok(prompt.answers.every(x=>G.allowed(x[0],'checking',dir)));
+  assert.equal(Q.promptFor('checking',dir==='in'?'out':'in',text),null);
+  assert.equal(Q.promptFor('card',dir,text),null);
+ }
+ assert.equal(Q.promptFor('checking','in','Dépôt direct'),null);
+ assert.equal(G.safeForQuickApproval('card','expense','Magasin test'),true);
+});
