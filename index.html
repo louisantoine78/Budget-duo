@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-title" content="Trace">
 <meta name="format-detection" content="telephone=no">
 <meta name="description" content="TRACE — ton budget, ton activité et ton patrimoine au même endroit.">
-<meta name="trace-build" content="5.37.23">
+<meta name="trace-build" content="5.37.24">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; connect-src 'self' https://eiqvabddtgfonouyeavi.supabase.co wss://eiqvabddtgfonouyeavi.supabase.co https://www.bankofcanada.ca https://eodhd.com https://cdn.jsdelivr.net https://tessdata.projectnaptha.com; script-src 'self' https://cdn.jsdelivr.net 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; object-src 'none'; form-action 'self'; base-uri 'self';">
 <meta name="robots" content="noindex, nofollow">
 <title>TRACE</title>
@@ -40,7 +40,7 @@
 <link rel="stylesheet" href="trace-email-confirmation-1.0.0.css">
 <link rel="stylesheet" href="trace-premium-panels-5.37.0.css?v=5.37.19">
 <link rel="stylesheet" href="trace-premium-system-5.37.0.css">
-<link rel="stylesheet" href="trace-wealth-201.css?v=2.0.2.10">
+<link rel="stylesheet" href="trace-wealth-201.css?v=2.0.2.11">
 <link rel="stylesheet" href="trace-password-recovery-1.0.0.css">
 </head>
 <body>
@@ -160,6 +160,7 @@
           <div class="progress" id="homeBudgetTrack" role="progressbar" aria-label="Budget consommé" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden><i id="homeBudgetProgress" style="width:0%"></i></div>
           <div class="progress-row" id="homeBudgetProgressDetails" hidden><span id="homeBudgetPercent">0 % consommé</span><span id="homeBudgetSpent">0 $ dépensés</span></div>
         </article></div>
+      <button type="button" class="tr-due" hidden id="traceDue"></button>
       <div class="section-head trace-home-month-head"><h2>Ce mois-ci</h2></div>
       <div class="grid grid-3 trace-home-month-kpis" style="margin-top:14px">
         <button class="card kpi clickable" data-kpi="income"><div class="k-label">Revenus</div><div class="k-value" id="homeIncome">—</div><div class="k-note" id="homeIncomeNote">Voir le détail</div></button>
@@ -224,6 +225,7 @@
         </div>
         <div class="big" id="budgetHeroTotal">—</div>
         <div class="sub" id="budgetHeroSub">—</div>
+        <div id="tr-month" class="wd-bank-grid" aria-live="polite"></div>
       </article>
       <div id="budgetSections"></div>
       <article class="card" id="budgetCategoryImpact" aria-label="Où va mon argent ?"></article>
@@ -262,6 +264,11 @@
         <button class="tab" id="activityTabSharing" data-tab="sharing" role="tab" aria-controls="activitySharing" aria-selected="false" tabindex="-1">Partage</button>
       </div>
       <div id="activityTransactions" aria-labelledby="activityTabTransactions" role="tabpanel" aria-label="Historique des opérations">
+        <div class="tr-choices" aria-label="Actions rapides">
+          <button type="button" id="traceEntry">＋ Saisir</button>
+          <button type="button" id="traceTransfers">Virements</button>
+          <button type="button" id="traceImport">Importer</button>
+        </div>
         <details class="trace-activity-filter-drawer" id="activityAdvancedFilters">
           <summary>Filtres <span class="trace-filter-hint" id="activityFilterHint">Compte, catégorie, nature, devise, statut</span></summary>
         <div class="trace-activity-filters" aria-label="Filtres des transactions">
@@ -454,10 +461,10 @@
  <script>window.__TRACE20_FRESH_START_REQUIRED__=true;</script>
 <script src="trace-password-recovery-1.0.0.js"></script>
 <script src="trace-wealth-201-engine.js?v=2.0.2.2"></script>
-<script src="v5-app-5.37.0.js?v=5.37.23"></script>
-<script src="trace-wealth-201.js?v=2.0.2.7"></script>
+<script src="v5-app-5.37.0.js?v=5.37.24"></script>
+<script src="trace-wealth-201.js?v=2.0.2.8"></script>
 <script src="trace-portfolio-capture-parser-1.0.0.js"></script>
-<script src="trace-portfolio-capture-1.0.0.js?v=5.37.23"></script>
+<script src="trace-portfolio-capture-1.0.0.js?v=5.37.24"></script>
 <script src="trace-bank-doc-1.11.1.js?v=1.11.9"></script>
 <script src="trace-bank-ui-5.37.0.js?v=1.11.6"></script>
 <script src="trace-import-calendar-5.37.0.js?v=5.37.19"></script>

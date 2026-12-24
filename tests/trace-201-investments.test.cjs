@@ -71,9 +71,9 @@ test('version, assets, consolidated wealth dashboard, live host bridge and conse
  const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
  const main=fs.readFileSync(path.join(root,'v5-app-5.37.0.js'),'utf8');
  const version=JSON.parse(fs.readFileSync(path.join(root,'trace-version.json'),'utf8'));
- assert.equal(version.build,'5.37.23');
+ assert.equal(version.build,'5.37.24');
  assert.ok(version.release.includes('2.0.2'));
- assert.ok(main.includes("window.__TRACE_BUILD__='5.37.23'"));
+ assert.ok(main.includes("window.__TRACE_BUILD__='5.37.24'"));
  assert.match(html,/id="patOverview"/);
  assert.ok(html.includes('trace-wealth-201-engine.js?v=2.0.2'));
  assert.ok(html.includes('trace-wealth-201.js?v=2.0.2'));
@@ -403,14 +403,14 @@ test('TRACE 2.0.2 release stamp, runtime and investment assets remain aligned',(
  const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
  const app=fs.readFileSync(path.join(root,'v5-app-5.37.0.js'),'utf8');
  const ui=fs.readFileSync(path.join(root,'trace-wealth-201.js'),'utf8');
- assert.equal(version.build,'5.37.23');
+ assert.equal(version.build,'5.37.24');
  assert.ok(version.release.startsWith('TRACE 2.0.2'));
- assert.ok(app.includes("window.__TRACE_BUILD__='5.37.23';window.__TRACE_PUBLIC_RELEASE__='2.0.2';"));
- assert.ok(html.includes('<meta name="trace-build" content="5.37.23">'));
+ assert.ok(app.includes("window.__TRACE_BUILD__='5.37.24';window.__TRACE_PUBLIC_RELEASE__='2.0.2';"));
+ assert.ok(html.includes('<meta name="trace-build" content="5.37.24">'));
  for(const asset of ['trace-wealth-201.css','trace-wealth-201-engine.js','trace-wealth-201.js']){
-  assert.ok(html.includes(asset+'?v='+(asset==='trace-wealth-201.js'?'2.0.2.7':asset==='trace-wealth-201.css'?'2.0.2.10':'2.0.2.2')),'Missing cache-bust: '+asset);
+  assert.ok(html.includes(asset+'?v='+(asset==='trace-wealth-201.js'?'2.0.2.8':asset==='trace-wealth-201.css'?'2.0.2.11':'2.0.2.2')),'Missing cache-bust: '+asset);
  }
- assert.ok(html.includes('v5-app-5.37.0.js?v=5.37.23'));
+ assert.ok(html.includes('v5-app-5.37.0.js?v=5.37.24'));
  assert.ok(ui.includes("host.openSheet('Investissements · TRACE 2.0.2'"));
 });
 
@@ -484,12 +484,12 @@ test('CSP-safe production bridge connects real investment module without inline 
  assert.match(html,/Content-Security-Policy/);
  assert.match(html,/script-src 'self' https:\/\/cdn\.jsdelivr\.net/);
  assert.doesNotMatch(html,/script-src[^;"]*'unsafe-inline'/);
- assert.ok(html.includes('trace-wealth-201.js?v=2.0.2.7'));
+ assert.ok(html.includes('trace-wealth-201.js?v=2.0.2.8'));
  assert.ok(!html.includes('window.TraceWealth201?.connect(window.Trace201Host)'));
  assert.ok(js.includes('if(root.Trace201Host)api.connect(root.Trace201Host);'));
  assert.ok(app.includes('window.Trace201Host=Object.freeze({'));
- assert.ok(html.indexOf('src="v5-app-5.37.0.js?v=5.37.23"')<
-   html.indexOf('src="trace-wealth-201.js?v=2.0.2.7"'));
+ assert.ok(html.indexOf('src="v5-app-5.37.0.js?v=5.37.24"')<
+   html.indexOf('src="trace-wealth-201.js?v=2.0.2.8"'));
  assert.ok(!js.includes('createClient('));
  assert.ok(!js.includes('localStorage'));
 });
@@ -897,4 +897,53 @@ test('Account sheets use real balances and distinguish debt, assets, missing pri
   assert.match(html,/wd-down">-100,00/);
   assert.doesNotMatch(html,/data-w201="statement"|data-w201="manage"/);
  }finally{global.document=prior;}
+});
+
+function transferFixture(){
+ const source=fs.readFileSync(path.join(root,'v5-app-5.37.0.js'),'utf8');
+ const fragment=(a,b)=>source.slice(source.indexOf(a),source.indexOf(b,source.indexOf(a)));
+ const window={};
+ Function('window',fs.readFileSync(path.join(root,'trace-international-1.0.0.js'),'utf8'))(window);
+ const state={household:{transferPlans:[],accountOpeningBalances:{a:400,b:130},referenceDate:'2024-01-01'},
+  investmentOperations:[],reconciliations:[],transactions:[],accounts:['a','b'].map(id=>({id,owner:'la',currency:'CAD',type:'checking'}))};
+ const code=fragment('const tracePlanLabels=','function renderTransferReminder()')+
+  fragment('function openingBoundary(','function afterBoundary(')+fragment('function afterBoundary(','\n')+
+  fragment('function accountEstimate(','function bank(s)')+
+  fragment('function isReadySavingsAccount(','function savingsLedger(')+fragment('function savingsLedger(','\n}');
+ const api=Function('state','window','me','accountType','traceCardRepaymentMismatch','smartStrictDate',code+
+  '\n}\nreturn {tracePlanDate,traceTransferList,traceTransferLegs,traceTransferMatch,accountEstimate,savingsLedger}')(state,window,'la',a=>a.type,()=>false,window.TraceInternational.calendarDate);
+ return {state,...api};
+}
+test('échéances mensuelles ancrées, échéances passées, confirmation unique et séparation des utilisateurs',()=>{
+ const {state,tracePlanDate,traceTransferList}=transferFixture();
+ const p={owner:'la',start:'2024-01-31',id:'fixture',frequency:'month'};
+ state.household.transferPlans=[p,{...p,owner:'partner',id:'other'}];
+ assert.equal(tracePlanDate(p,1),'2024-02-29');
+ assert.equal(tracePlanDate(p,2),'2024-03-31');
+ assert.equal(tracePlanDate({...p,start:'2025-01-31'},1),'2025-02-28');
+ assert.equal(tracePlanDate({...p,frequency:'week'},1),'2024-02-07');
+ assert.equal(tracePlanDate({...p,frequency:'fortnight'},1),'2024-02-14');
+ assert.equal(traceTransferList().length,1);
+ state.transactions.push({id:traceTransferList()[0].id});
+ assert.equal(traceTransferList()[0].date,'2024-02-29');
+ p.cursor=2;assert.equal(traceTransferList()[0].date,'2024-03-31');
+ p.cursor=0;p.frequency='once';assert.deepEqual(traceTransferList(),[]);
+});
+test('un seul virement met à jour deux soldes, détecte un import et respecte chaque devise',()=>{
+ const {state,traceTransferLegs,traceTransferMatch,accountEstimate,savingsLedger}=transferFixture();
+ const [a,b]=state.accounts.map(a=>({a,key:'b:'+a.id,currency:'CAD',savings:false}));
+ const date='2024-02-16',save=(from,to,debit,credit)=>state.transactions.push({
+  ...traceTransferLegs(from,to,debit,credit),status:'confirmed',date,bankCurrency:'CAD',bankAmount:from.savings?credit:debit,amountCAD:from.savings?credit:debit});
+ save(a,b,15.75,15.75);
+ assert.equal(state.transactions.length,1);
+ assert.equal(accountEstimate(a.a),384.25);assert.equal(accountEstimate(b.a),145.75);
+ assert.ok(traceTransferMatch(state.transactions,a,b,date,15.75,15.75));
+ assert.equal(traceTransferMatch(state.transactions,b,a,date,15.75,15.75),undefined);
+ assert.ok(traceTransferMatch([{type:'income',date,status:'confirmed',accountId:'b',bankCurrency:'CAD',bankAmount:15.75}],a,b,date,15.75,15.75));
+ const sav={a:{id:'s',owner:'la',savingsTracking:'linked',currency:'EUR',openingDate:'2024-01-31',openingBalance:80},savings:true,key:'s:s',currency:'EUR'};
+ save(a,sav,30,20);save(sav,b,8,12);
+ assert.equal(accountEstimate(a.a),354.25);assert.equal(accountEstimate(b.a),157.75);
+ assert.equal(savingsLedger(sav.a).value,92);
+ assert.throws(()=>traceTransferLegs(a,a,1,1));
+ assert.throws(()=>traceTransferLegs(sav,{...sav,key:'s:x'},1,1));
 });

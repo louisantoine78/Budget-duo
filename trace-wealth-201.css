@@ -671,3 +671,22 @@
 .w201 .w201-btn{min-height:44px}
 .w201 .w201-footer{margin-top:12px}
 @media(max-width:370px){.wd-bank-grid>div,.w201 .wd-numbers>div{padding:10px 8px}.wd-bank-grid b,.w201 .wd-numbers strong{font-size:14px}}
+
+/* Virements et synthèses mensuelles */
+.tr-due,.tr-choices button{color:#145643;background:#e6f4eb;border:1px solid #cce5d6;min-height:44px;border-radius:14px;padding:9px 7px;font:inherit;font-weight:650;font-size:13px;overflow-wrap:anywhere;cursor:pointer}
+.tr-due{width:100%;margin:8px 0}
+.tr-choices,.tr-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(29%,142px),1fr));gap:7px;margin:10px 0}
+.tr-choices button:first-child{background:#145643;color:#fff;border-color:#145643}
+.tr-wrap,.tr-wrap label,.tr-wrap .input{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.tr-wrap label,.tr-sum{display:block;color:#264c40;margin:10px 0 4px;font-size:14px;font-weight:600}
+.tr-wrap .input{display:block;margin:6px 0;width:100%;font-size:16px;min-height:46px}
+.tr-wrap [hidden],.tr-due[hidden],.w201 #wd-flow[hidden],.w201 #wd-none[hidden]{display:none!important}
+.tr-wrap .wd-card b{display:block;margin-top:6px}
+.tr-wrap h3{margin:18px 0 8px;font-size:17px}
+.tr-wrap small{color:#4d6c62;line-height:1.45}
+.tr-wrap .linkbtn{min-height:44px}
+.tr-wrap #tr-back{margin-top:10px}
+.tr-wrap #tr-error,.tr-wrap #tr-message{color:#9e3b2a}
+.w201 .tr-journal{grid-template-columns:repeat(2,minmax(0,1fr))}
+#tr-month{margin-bottom:0;text-align:left}
+#tr-month>div{padding:10px 12px}
