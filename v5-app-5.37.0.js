@@ -1,4 +1,4 @@
-(()=>{'use strict';window.__TRACE_BUILD__='5.37.24';window.__TRACE_PUBLIC_RELEASE__='2.0.2';
+(()=>{'use strict';window.__TRACE_BUILD__='5.37.25';window.__TRACE_PUBLIC_RELEASE__='2.0.2';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const now=new Date(),CM=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`;
 const money=v=>new Intl.NumberFormat('fr-CA',{style:'currency',currency:'CAD',maximumFractionDigits:0}).format(Number(v||0));
@@ -1024,6 +1024,7 @@ function homeReviewAccounts(){
 }
 function openHomeReviewAccount(id){
  const row=homeReviewAccounts().find(x=>x.id===id);if(!row)return;
+ if(row.drafts&&window.TraceSmartInbox?.review){window.TraceSmartInbox.review(id);return;}
  navigate('activity');
  if(row.drafts){
   showTab('import');
@@ -1092,6 +1093,15 @@ function renderHomeReview(){
  if(typeof renderHomeImportCoverage==='function')renderHomeImportCoverage();
  const badge=$('#pendingCountBadge'),summary=$('#pendingText'),root=$('#homeReviewAccounts');
  if(badge)badge.textContent=String(total);
+ const compact=$('#tq-summary');
+ if(compact)compact.hidden=rows.length>0;
+ const tab=$('#activityTabReview');
+ if(tab?.dataset)tab.dataset.reviewCount=total?String(total):'';
+ const drafts=$('#tq-drafts');
+ if(drafts){
+  drafts.innerHTML=rows.filter(x=>x.drafts).map(x=>'<button class="tq-pending" data-tq-review="'+esc(x.id)+'">'+esc(x.name)+' · '+x.drafts+' à vérifier ›</button>').join('');
+  drafts.querySelectorAll('[data-tq-review]').forEach(btn=>btn.onclick=()=>openHomeReviewAccount(btn.dataset.tqReview));
+ }
  if(summary)summary.textContent=(total?total+' élément'+(total>1?'s':'')+
   ' à vérifier · '+rows.filter(x=>x.total).length+' compte'+(rows.filter(x=>x.total).length>1?'s':''):
   ocrToReview?'Des lignes OCR demandent une vérification':'Aucune opération en attente')+
@@ -1100,19 +1110,19 @@ function renderHomeReview(){
  if(!rows.length){
   root.innerHTML='<p class="empty-note">Ajoute un compte courant ou une carte depuis Profil → Mes comptes.</p>';return;
  }
- root.innerHTML=rows.filter(a=>a.total||a.unresolved).map(a=>{
-  const title=a.type==='checking'?'Compte courant':a.type==='card'?'Carte de crédit':a.name;
-  const sub=a.total?[a.drafts?a.drafts+' import(s) à confirmer':'',
-   a.existing?a.existing+' transaction(s) à compléter':'',
-   a.csvReview?a.csvReview+' ligne(s) CSV non interprétée(s)':''].filter(Boolean).join(' · '):'Aucune opération en attente';
-  const add=a.unresolved?' · '+a.unresolved+' ligne(s) OCR à revérifier':'';
-  return '<button type="button" class="trace-home-review-account'+(a.total?' has-pending':'')+'" data-home-review-account="'+esc(a.id)+'">'+
-   '<span class="trace-home-review-info"><strong>'+esc(title)+'</strong><small>'+esc(a.name)+'</small><small>'+esc(sub+add)+'</small></span>'+
-   '<span class="trace-home-review-count" aria-label="'+a.total+' élément(s) à vérifier">'+a.total+'</span>'+
-   '<span class="trace-home-review-chevron" aria-hidden="true">›</span></button>';
+ root.innerHTML=rows.map(row=>{
+  const a=visibleBankAccounts(me).find(x=>x.id===row.id),I=window.TraceInternational;
+  const amount=accountEstimate(a),cur=I.currency(a),pending=row.total||row.unresolved;
+  const label=row.type==='card'?'Carte de crédit':'Compte courant';
+  return '<article class="tq-bank"><button type="button" data-tq-account="'+esc(row.id)+'"><small>'+label+' · '+esc(cur)+
+   '</small><b>'+esc(row.name)+'</b><strong>'+(Number.isFinite(amount)?esc(I.money(amount,cur)):'Solde à définir')+'</strong></button>'+
+   '<button type="button" class="tq-photo" data-tq-photo="'+esc(row.id)+'" aria-label="Importer une capture pour '+esc(row.name)+'">＋ Capture</button>'+
+   (pending?'<button type="button" class="tq-pending" data-home-review-account="'+esc(row.id)+'">'+
+    (row.total?row.total+' à vérifier':'')+(row.unresolved?(row.total?' · ':'')+row.unresolved+' à relire':'')+' ›</button>':'')+'</article>';
  }).join('');
  root.querySelectorAll('[data-home-review-account]').forEach(btn=>btn.onclick=()=>openHomeReviewAccount(btn.dataset.homeReviewAccount));
-
+ root.querySelectorAll('[data-tq-photo]').forEach(btn=>btn.onclick=()=>window.TraceSmartInbox.start(btn.dataset.tqPhoto));
+ root.querySelectorAll('[data-tq-account]').forEach(btn=>btn.onclick=()=>openTraceAccountDetail(btn.dataset.tqAccount,{fromWealth:true,onBack:closeSheet}));
 }
 window.TraceHomeReview={refresh:renderHomeReview};
 
@@ -2038,10 +2048,23 @@ function openTraceAddMenu(){
    '<button type="button" class="trace-add-choice" id="traceAddDaily"><span class="trace-add-choice-symbol" aria-hidden="true">▤</span><strong>Opérations quotidiennes</strong><small>Captures et suivi par compte</small><span class="trace-add-choice-chevron" aria-hidden="true">›</span></button>'+
    '<button type="button" class="trace-add-choice" id="traceAddMonthly"><span class="trace-add-choice-symbol" aria-hidden="true">≡</span><strong>Relevé mensuel</strong><small>CSV ou PDF · validation manuelle</small><span class="trace-add-choice-chevron" aria-hidden="true">›</span></button>'+
    '<button type="button" class="trace-add-choice" id="traceAddPortfolioCapture"><span class="trace-add-choice-symbol" aria-hidden="true">▧</span><strong>Capture de portefeuille</strong><small>Positions, cours et espèces · vérification avant sauvegarde</small><span class="trace-add-choice-chevron" aria-hidden="true">›</span></button></div>');
-  $('#traceAddDaily').onclick=()=>openTraceImportWorkspace('daily');
+  $('#traceAddDaily').onclick=traceCapturePicker;
   $('#traceAddMonthly').onclick=()=>openTraceImportWorkspace('monthly');
   $('#traceAddPortfolioCapture').onclick=()=>{try{window.TracePortfolioCapture?.open();}catch(error){console.error('Import portefeuille indisponible',error);openSheet('Capture indisponible','<p class="empty-note">Recharge TRACE puis réessaie. Aucune donnée modifiée.</p>');}};
  };
+}
+function traceCapturePicker(){
+ const rows=homeReviewAccounts();
+ if(!rows.length)return openTraceImportWorkspace('daily');
+ openSheet('Importer une capture','<div class="tq-picker"><p>Choisis le compte indiqué sur la capture.</p>'+
+  rows.map(row=>'<div class="wd-card"><button class="trace-list-btn" data-pick-photo="'+esc(row.id)+'"><span><b>'+esc(row.name)+
+   '</b><small>'+(row.type==='card'?'Carte de crédit':'Compte courant')+' · '+esc(window.TraceInternational.currency(state.accounts.find(x=>x.id===row.id)))+
+   '</small></span><b>Photos ›</b></button>'+
+   (row.drafts?'<button class="tq-pending" data-pick-draft="'+esc(row.id)+'">Reprendre · '+row.drafts+' à vérifier ›</button>':'')+'</div>').join('')+
+  '<button type="button" class="secondary full" id="tq-monthly">Relevé CSV ou PDF</button></div>');
+ $$('[data-pick-photo]').forEach(btn=>btn.onclick=()=>{closeSheet();window.TraceSmartInbox.start(btn.dataset.pickPhoto);});
+ $$('[data-pick-draft]').forEach(btn=>btn.onclick=()=>{closeSheet();window.TraceSmartInbox.review(btn.dataset.pickDraft);});
+ $('#tq-monthly').onclick=()=>openTraceImportWorkspace('monthly');
 }
 function traceImportAccountChoices(){
  const el=$('#traceImportAccountSelection');
@@ -7657,7 +7680,7 @@ function bind(){$('#closeSheet').onclick=closeSheet;$('#sheetBackdrop').onclick=
  if($('#traceTransfers'))$('#traceTransfers').onclick=()=>openTraceTransfers();
  if($('#traceDue'))$('#traceDue').onclick=()=>openTraceTransfers();
  if($('#traceEntry'))$('#traceEntry').onclick=()=>openManualTransaction();
- if($('#traceImport'))$('#traceImport').onclick=()=>openTraceImportWorkspace('daily');
+ if($('#traceImport'))$('#traceImport').onclick=traceCapturePicker;
  $('#homeAccountsBtn').onclick=openAccountsOverview;$('#homeBudgetShortcut').onclick=()=>navigate('budget');$('#homeImportCalendar').onclick=()=>openTraceImportWorkspace('daily');$('#activityImportCalendar')?.addEventListener('click',()=>openTraceImportWorkspace('daily'));$('#profileBtn').onclick=profile;$('#analysisBtn').onclick=analysis;$('#homeTrendCard').onclick=analysis;$('#shareCard').onclick=openActivitySharing;$('#shareOpen').onclick=openActivitySharing;$$('[data-kpi]').forEach(b=>b.onclick=()=>detail(b.dataset.kpi));$$('#homeScope .seg').forEach(b=>b.onclick=()=>{homeScope=b.dataset.scope;renderHome();});document.querySelectorAll('#budgetScope .seg').forEach(b=>b.onclick=()=>{budgetScope=b.dataset.scope;renderBudget();});$('#budgetMonthPicker')?.addEventListener('change',e=>setBudgetMonth(e.target.value));$('#budgetCurrentMonth')?.addEventListener('click',()=>setBudgetMonth(CM));$('#budgetCopyPrevious')?.addEventListener('click',copyPreviousBudget);$$('#wealthScope .seg').forEach(b=>b.onclick=()=>{wealthScope=b.dataset.scope;renderWealth();});$$('#activityTabs .tab').forEach(b=>{
  b.onclick=()=>showTab(b.dataset.tab);
  b.onkeydown=e=>activityTabKey(e,b);
@@ -7723,7 +7746,7 @@ async function checkCurrentBuild(){
 
 /* Bridge for client-side document recognition; financial writes always go via confirmed preview. */
 window.TraceBankBridge={
- accounts:()=>visibleBankAccounts(me).map(a=>({id:a.id,name:shortAccountLabel(a),type:accountType(a),currency:window.TraceInternational.currency(a),country:a.country||'CA',opening:bankBalanceBoundary(a.id)})),
+ accounts:()=>visibleBankAccounts(me).map(a=>({id:a.id,owner:a.owner,name:shortAccountLabel(a),type:accountType(a),currency:window.TraceInternational.currency(a),country:a.country||'CA',opening:bankBalanceBoundary(a.id)})),
  openBankSettings:()=>openAccountSettings(),
  movementPreview:movementImpactText,friendLinkCandidates:friendLinkOptions,currentOwner:()=>me,
  smartCardPaymentMatches,smartMatchCardPaymentDraft,

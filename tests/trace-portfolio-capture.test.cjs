@@ -37,6 +37,8 @@ test('parses real-format cropped broker screenshots without inventing hidden hol
  assert.equal(p.rows[0].valuationCents,56334);
  assert.equal(p.rows[4].valuationCents,103800);
  assert.equal(p.rows[3].truncated,true);
+ const classify=require('../trace-wealth-201.js').capturedType;
+ assert.deepEqual(p.rows.map(r=>classify(r.name)),['Action','Action','ETF','ETF','Action']);
  assert.ok(p.warnings.some(x=>x.includes('capture ne couvre pas tous les titres')));
 });
 test('rejects ambiguous or impossible data and never synthesizes prices',()=>{
@@ -58,10 +60,10 @@ test('capture import is additive, explicitly approved, owner scoped and uses the
  const capture=fs.readFileSync(path.join(root,'trace-portfolio-capture-1.0.0.js'),'utf8');
  const version=JSON.parse(fs.readFileSync(path.join(root,'trace-version.json'),'utf8'));
  const wealth=fs.readFileSync(path.join(root,'trace-wealth-201.js'),'utf8');
- assert.equal(version.build,'5.37.24');
+ assert.equal(version.build,'5.37.25');
  assert.ok(app.includes('id="traceAddPortfolioCapture"'));
  assert.ok(app.includes('window.TracePortfolioCapture?.open()'));
- for(const asset of ['trace-portfolio-capture-parser-1.0.0.js','trace-portfolio-capture-1.0.0.js?v=5.37.24'])
+ for(const asset of ['trace-portfolio-capture-parser-1.0.0.js','trace-portfolio-capture-1.0.0.js?v=5.37.25'])
   assert.ok(index.includes('<script src="'+asset+'"></script>'));
  assert.ok(index.indexOf('trace-portfolio-capture-parser-1.0.0.js')<index.indexOf('trace-portfolio-capture-1.0.0.js'));
  for(const guard of ['host().save(a.id,next)','owner===c.viewer',
@@ -77,5 +79,5 @@ test('capture import is additive, explicitly approved, owner scoped and uses the
  assert.ok(!capture.includes("root.fetch("));
  assert.ok(index.includes("worker-src 'self'"));
  assert.ok(index.includes("'wasm-unsafe-eval'"));
- assert.ok(index.includes('v5-app-5.37.0.js?v=5.37.24'));
+ assert.ok(index.includes('v5-app-5.37.0.js?v=5.37.25'));
 });

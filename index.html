@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-title" content="Trace">
 <meta name="format-detection" content="telephone=no">
 <meta name="description" content="TRACE — ton budget, ton activité et ton patrimoine au même endroit.">
-<meta name="trace-build" content="5.37.24">
+<meta name="trace-build" content="5.37.25">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; connect-src 'self' https://eiqvabddtgfonouyeavi.supabase.co wss://eiqvabddtgfonouyeavi.supabase.co https://www.bankofcanada.ca https://eodhd.com https://cdn.jsdelivr.net https://tessdata.projectnaptha.com; script-src 'self' https://cdn.jsdelivr.net 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; object-src 'none'; form-action 'self'; base-uri 'self';">
 <meta name="robots" content="noindex, nofollow">
 <title>TRACE</title>
@@ -40,7 +40,7 @@
 <link rel="stylesheet" href="trace-email-confirmation-1.0.0.css">
 <link rel="stylesheet" href="trace-premium-panels-5.37.0.css?v=5.37.19">
 <link rel="stylesheet" href="trace-premium-system-5.37.0.css">
-<link rel="stylesheet" href="trace-wealth-201.css?v=2.0.2.11">
+<link rel="stylesheet" href="trace-wealth-201.css?v=2.0.2.12">
 <link rel="stylesheet" href="trace-password-recovery-1.0.0.css">
 </head>
 <body>
@@ -168,13 +168,14 @@
         <button class="card kpi clickable" data-kpi="saving"><div class="k-label">Marge du mois</div><div class="k-value" id="homeSaving">—</div><div class="k-note" id="homeSavingNote">Revenus − dépenses (hors virements)</div></button>
       </div>
 
-      <div class="section-head"><h2>À faire</h2><button class="linkbtn" data-go="activity">Voir l’activité</button></div>
-      <button class="alert-card" style="width:100%;text-align:left" data-go="review">
+      <div class="section-head tq-heading"><h2>Suivi quotidien</h2><button class="linkbtn" data-go="activity">Activité ›</button></div>
+      <button id="tq-summary" class="alert-card" style="width:100%;text-align:left" data-go="review">
         <span class="alert-icon" id="pendingCountBadge">0</span>
         <span class="alert-text"><strong>Opérations à vérifier</strong><div id="pendingText">Chargement…</div></span><span class="chev">›</span>
       </button>
       <div id="homeReviewAccounts" class="trace-home-review-accounts" aria-label="Opérations à vérifier par compte bancaire"></div>
 
+      <details class="tq-more"><summary>Évolution et partage</summary>
       <div class="section-head"><h2>Évolution</h2><button class="linkbtn" id="analysisBtn">Analyses</button></div>
       <article class="card clickable" id="homeTrendCard">
         <div class="eyebrow">Dépenses et marge · 6 mois</div>
@@ -192,6 +193,7 @@
         <span class="chev">›</span>
       </button>
       </div>
+    </details>
     </section>
 
     <section class="page" data-page="budget">
@@ -236,7 +238,7 @@
     <section class="page" data-page="activity">
       <div class="hero-row trace-activity-heading">
         <div><div class="eyebrow" id="activityMonthLabel">Mois</div><h1 class="title" id="activityPageTitle">Activité</h1></div>
-        <button type="button" class="trace-activity-calendar-access" id="activityImportCalendar" aria-label="Ouvrir le calendrier de suivi des imports">
+        <button type="button" class="trace-activity-calendar-access" id="activityImportCalendar" title="Calendrier des imports" aria-label="Ouvrir le calendrier de suivi des imports">
           <span class="trace-activity-calendar-symbol" aria-hidden="true">▦</span>
           <span>Calendrier des imports</span>
           <span class="trace-activity-calendar-chevron" aria-hidden="true">›</span>
@@ -267,7 +269,7 @@
         <div class="tr-choices" aria-label="Actions rapides">
           <button type="button" id="traceEntry">＋ Saisir</button>
           <button type="button" id="traceTransfers">Virements</button>
-          <button type="button" id="traceImport">Importer</button>
+          <button type="button" id="traceImport">Capture</button>
         </div>
         <details class="trace-activity-filter-drawer" id="activityAdvancedFilters">
           <summary>Filtres <span class="trace-filter-hint" id="activityFilterHint">Compte, catégorie, nature, devise, statut</span></summary>
@@ -315,6 +317,7 @@
           <h2>Opérations à vérifier</h2>
           <p>Retrouve toutes tes opérations en attente, même celles des mois précédents. Les consulter ne crée aucun mouvement financier.</p>
         </div>
+        <div id="tq-drafts"></div>
         <label class="trace-review-account-label" for="activityReviewAccountFilter">Compte bancaire<select id="activityReviewAccountFilter" class="input" aria-label="Filtrer les opérations à valider par compte"><option value="all">Tous mes comptes</option></select></label>
         <div id="importPendingTransactions" aria-label="Transactions enregistrées à compléter"></div>
       </div>
@@ -461,14 +464,14 @@
  <script>window.__TRACE20_FRESH_START_REQUIRED__=true;</script>
 <script src="trace-password-recovery-1.0.0.js"></script>
 <script src="trace-wealth-201-engine.js?v=2.0.2.2"></script>
-<script src="v5-app-5.37.0.js?v=5.37.24"></script>
-<script src="trace-wealth-201.js?v=2.0.2.8"></script>
+<script src="v5-app-5.37.0.js?v=5.37.25"></script>
+<script src="trace-wealth-201.js?v=2.0.2.9"></script>
 <script src="trace-portfolio-capture-parser-1.0.0.js"></script>
-<script src="trace-portfolio-capture-1.0.0.js?v=5.37.24"></script>
+<script src="trace-portfolio-capture-1.0.0.js?v=5.37.25"></script>
 <script src="trace-bank-doc-1.11.1.js?v=1.11.9"></script>
 <script src="trace-bank-ui-5.37.0.js?v=1.11.6"></script>
 <script src="trace-import-calendar-5.37.0.js?v=5.37.19"></script>
-<script src="trace-smart-inbox-3.5.0.js?v=1.11.11"></script>
+<script src="trace-smart-inbox-3.5.0.js?v=1.11.12"></script>
 <script src="onboarding-2.0.3.js"></script>
 <script src="trace-reminders-1.0.0.js"></script>
 <script src="trace-swipe-1.1.0.js"></script>

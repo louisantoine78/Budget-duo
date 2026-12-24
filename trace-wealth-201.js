@@ -33,6 +33,11 @@
    positions:[],catalog:[],operations:[],quotes:{},quoteHistory:{},snapshots:[],
    status:'draft',schema:1};
  }
+ // OCR may truncate the fund label before "UCITS ETF". Never override a user correction.
+ function capturedType(name){
+  const text=String(name||'').toUpperCase().replace(/[^A-Z0-9]+/g,' ');
+  return /\bETF\b|\b(?:STOXX?|STOX|STOCK|STX) *(?:EUROPE|EUR|EU)? *600\b|\bEUROPE *600\b/.test(text)?'ETF':'Action';
+ }
  function load(account){
   if(!account?.id)throw Error('Compte de placement introuvable');
   const stored=account[key];
@@ -40,6 +45,9 @@
   if(stored.schema!==1||stored.id!==account.id||stored.owner!==account.owner||
    stored.currency!==account.currency)throw Error('Compte non compatible avec TRACE 2.0.2 : aucune modification autorisée');
   const p=JSON.parse(JSON.stringify(stored));
+  for(const row of [...p.positions,...(p.catalog||[])]){
+   if(!row.typeConfirmed&&row.assetType==='Action'&&capturedType(row.name)==='ETF')row.assetType='ETF';
+  }
   E.evaluate(p);
   return p;
  }
@@ -109,6 +117,66 @@
     pair('Versements moins retraits',signedMoney(flow,cur))+pair('Variation hors apports',signedMoney(change-flow,cur)))+'</div>':'';
   return graph+fold('Relevés · '+dates.length,lines,!prev);
  }
+ // Insurance holdings explain the reported UC subtotal. They are never added
+ // to the account a second time and never create brokerage transactions.
+ const mandates={free:'Gestion libre',managed:'Gestion pilotée'};
+ function ucBreakdown(rows,total,by){
+  const grouped=new Map();
+  let sum=0;
+  for(const row of rows){
+   if(!row.name?.trim()||!Number.isSafeInteger(row.valueCents)||row.valueCents<=0)throw Error('Indique un nom et un montant positif pour chaque support.');
+   sum+=row.valueCents;
+   if(!Number.isSafeInteger(sum)||sum>total)throw Error('Le détail dépasse le total des unités de compte. Vérifie les montants.');
+   const label=row[by]?.trim()||'Non renseigné',key=label.toLocaleLowerCase('fr');
+   const point=grouped.get(key)||{label,valueCents:0};
+   point.valueCents+=row.valueCents;
+   grouped.set(key,point);
+  }
+  const values=[...grouped.values()];
+  if(total>sum)values.push({label:'Reste à détailler',valueCents:total-sum});
+  return values.map(x=>({...x,percentage:100*x.valueCents/total})).sort((a,b)=>b.valueCents-a.valueCents);
+ }
+ function ucView(i,cur){
+  const rows=i.supports||[];
+  const mode=mandates[i.management]||'Gestion à préciser';
+  let html='<div class="wd-card">'+pair('Mode du contrat',mode)+
+   (i.management==='managed'&&i.profile?pair('Profil du mandat',i.profile):'')+'</div>';
+  if(!i.unitsCents)return html;
+  html+='<div class="wd-heading"><b>Mes unités de compte</b><span>'+percentText(100*i.unitsCents/i.totalCents)+' du contrat</span></div>';
+  if(!rows.length)return html+'<p class="wd-info">Dans « Actualiser le contrat », ajoute les supports de ton relevé pour visualiser leur répartition.</p>';
+  const labels={name:'Supports',geography:'Zones',sector:'Secteurs',kind:'Actifs'};
+  const parts=Object.keys(labels);
+  html+='<p class="wd-info">Poids dans les unités de compte, hors fonds en euros. Les zones et secteurs sont ceux que tu as renseignés.</p>'+
+   '<div class="tq-tabs" role="group" aria-label="Répartition des unités de compte">'+parts.map((k,n)=>
+    '<button type="button" data-uc-tab="'+k+'" aria-pressed="'+(n===0)+'">'+labels[k]+'</button>').join('')+'</div>';
+  for(const k of parts){
+   const list=ucBreakdown(rows,i.unitsCents,k);
+   html+='<div data-uc-chart="'+k+'" '+(k==='name'?'':'hidden')+'>'+renderAllocation(labels[k],list,cur,true)+'</div>';
+  }
+  return html+fold('Détail des supports · '+rows.length,rows.map(r=>'<div class="wd-record"><span><b>'+e(r.name)+
+   '</b><small>'+e([r.kind,r.geography,r.sector].filter(Boolean).join(' · ')||'Répartition à compléter')+'</small></span><b>'+e(fmt(r.valueCents,cur))+'</b></div>').join(''));
+ }
+ function ucRow(row={},cur){
+  return '<fieldset class="tq-uc"><legend>Support en unités de compte</legend>'+
+   fld('Nom du fonds ou de l’ETF','ucName',row.name||'','text','required maxlength="100"')+
+   fld('Valeur sur le relevé ('+cur+')','ucAmount',amountInput(row.valueCents),'text','required inputmode="decimal"')+
+   fld('Classe d’actifs','ucKind',row.kind||'','text','maxlength="60" placeholder="Actions, obligations, immobilier…"')+
+   fld('Zone géographique','ucGeo',row.geography||'','text','maxlength="60" placeholder="Monde, Europe, Asie…"')+
+   fld('Secteur','ucSector',row.sector||'','text','maxlength="60" placeholder="Diversifié, santé, technologie…"')+
+   '<button type="button" class="w201-btn link" data-uc-remove>Retirer cette ligne</button></fieldset>';
+ }
+ function ucEditor(i,cur){
+  return '<div class="wd-card"><b>Où sont investies mes unités de compte ?</b>'+
+   '<p class="wd-info">Recopie la valeur de chaque support. Pour un fonds diversifié, tu peux saisir plusieurs lignes par zone ou secteur en répartissant son montant une seule fois.</p>'+
+   '<div id="uc-rows">'+(i?.supports||[]).map(r=>ucRow(r,cur)).join('')+'</div>'+
+   '<button type="button" class="w201-btn soft" id="uc-more">＋ Ajouter un support</button>'+
+   '<p id="uc-status" role="status"></p><button id="uc-total" type="button" class="w201-btn link" hidden>Utiliser la somme comme total UC</button></div>';
+ }
+ function readSupports(fd){
+  const column=key=>fd.getAll(key).map(v=>String(v).trim());
+  const amounts=column('ucAmount'),kinds=column('ucKind'),zones=column('ucGeo'),sectors=column('ucSector');
+  return column('ucName').map((name,n)=>({name,valueCents:E.cents(amounts[n]),kind:kinds[n],geography:zones[n],sector:sectors[n]}));
+ }
  function renderInsuranceAccount(){
   const a=pick(),p=load(a),data=insuranceSummary(p),ready=data.ready,edit=own(a)&&!isLegacy(a)&&!saving;
   const money=n=>fmt(n,p.currency),net=p.insurance?.netCents;
@@ -121,6 +189,7 @@
   if(edit)html+=actions(btn(ready?'Actualiser le contrat':'Renseigner mes supports','insurance','','primary'));
   html+=numbers(metric('Fonds en euros',ready?money(data.euroCents):'—'),metric('Unités de compte',ready?money(data.unitsCents):'—'));
   if(ready){
+   html+=ucView(p.insurance,p.currency);
    if(data.unitsDetail)html+='<p class="wd-info">'+e(data.unitsDetail)+'</p>';
    html+=Number.isSafeInteger(net)?numbers(metric('Versements nets',money(net)),metric('Écart avec le net versé',signedMoney(data.totalCents-net,p.currency),data.totalCents-net)):
     '<p class="wd-info">Renseigne les versements nets pour mesurer l’écart avec le contrat.</p>';
@@ -137,11 +206,15 @@
    '<h2 class="w201-headline">Mes deux types de supports</h2>'+
    '<p class="w201-muted">'+(i?'Montants du '+frDate(i.date)+' préremplis. Vérifie la date et les valeurs du nouveau relevé.':'Recopie les deux valeurs. Indique 0 pour un support absent.')+'</p>'+
    '<form id="w201-form" data-kind="insurance">'+
+   '<label class="w201-field">Mode de gestion<select name="management"><option value="">À préciser</option>'+
+   Object.entries(mandates).map(([v,t])=>'<option value="'+v+'" '+(i?.management===v?'selected':'')+'>'+t+'</option>').join('')+'</select></label>'+
+   '<div id="uc-profile" hidden>'+fld('Profil du mandat','profile',i?.profile||'','text','maxlength="80" placeholder="Libellé de ton contrat"')+'</div>'+
    '<div class="w201-insurance-entry"><b>Fonds en euros</b><small>Montant indiqué par ton assureur</small>'+
     fld('Valorisation ('+a.currency+')','euro',amount(i?.euroCents),'text','required inputmode="decimal"')+'</div>'+
    '<div class="w201-insurance-entry"><b>Unités de compte</b><small>Valeur totale de toutes tes unités de compte</small>'+
     fld('Valorisation ('+a.currency+')','units',amount(i?.unitsCents),'text','required inputmode="decimal"')+
     fld('Précision sur les fonds UC (facultatif)','unitsDetail',i?.unitsDetail||'','text','maxlength="180"')+'</div>'+
+   ucEditor(i,a.currency)+
    '<div class="wd-card" role="status" id="wd-sum"></div>'+
    (Number.isSafeInteger(i?.netCents)?'<label class="w201-field">Depuis le dernier relevé<select name="netMode">'+
     '<option value="manual">Vérifier le cumul</option><option value="in">Ajouter un versement net</option><option value="out">Déduire un retrait</option></select></label>'+
@@ -569,10 +642,10 @@
    elements+'<text x="18" y="142" font-size="9" fill="#789380">'+e(pts[0].date)+'</text>'+
    '<text x="300" y="142" font-size="9" text-anchor="end" fill="#789380">'+e(pts.at(-1).date)+'</text></svg>';
  }
- function renderAllocation(title,rows,cur){
+ function renderAllocation(title,rows,cur,all=false){
   if(!rows.length)return '';
-  const rest=rows.slice(5).reduce((sum,x)=>sum+x.valueCents,0);
-  const visible=rows.slice(0,5);
+  const rest=all?0:rows.slice(5).reduce((sum,x)=>sum+x.valueCents,0);
+  const visible=all?rows:rows.slice(0,5);
   if(rest)visible.push({label:'Autres',valueCents:rest,
    percentage:rest/rows.reduce((sum,x)=>sum+x.valueCents,0)*100});
   return '<section class="w201-card w201-allocation"><b>'+e(title)+'</b>'+
@@ -706,11 +779,11 @@
     const rows=v.positions.filter(x=>filter==='all'||x.assetType===filter);
     html+='<div class="wd-heading"><b>Titres détenus · '+v.positions.length+'</b>'+
      (edit&&v.positions.length?btn('Cours automatiques','prices','','link'):'')+'</div>';
-    if(v.positions.length>3)html+='<div class="w201-filters">'+[['all','Tous'],...Array.from(new Set(v.positions.map(x=>x.assetType).filter(Boolean)),id=>[id,id])].map(([id,t])=>
+    if(v.positions.length)html+='<div class="w201-filters">'+[['all','Tous'],...Array.from(new Set(v.positions.map(x=>x.assetType).filter(Boolean)),id=>[id,id])].map(([id,t])=>
      btn(t,'filter',id,filter===id?'selected':'')).join('')+'</div>';
     html+=rows.length?'<div class="w201-list">'+rows.map(x=>
      '<button type="button" class="w201-position wd-stock" data-w201="position" data-id="'+e(x.id)+'">'+
-     '<span><b>'+positionLabel(x)+'</b><small>'+qstr(x.quantityMicro)+(x.quote?' × '+pxstr(x.quote.priceUnits)+' '+e(cur):' · cours à saisir')+
+     '<span><b>'+positionLabel(x)+'</b><small>'+e(x.assetType||'Autre')+' · '+qstr(x.quantityMicro)+(x.quote?' × '+pxstr(x.quote.priceUnits)+' '+e(cur):' · cours à saisir')+
      (x.averageCostUnits===null?'':'<br>PRU '+pxstr(x.averageCostUnits)+' '+e(cur))+
      '</small></span><span class="w201-posvalue">'+money(x.marketValueCents)+
      '<small class="'+tone(x.unrealizedCents)+'">'+(x.unrealizedCents===null?'Gain inconnu':signedMoney(x.unrealizedCents,cur)+
@@ -753,7 +826,7 @@
   if(history.length)html+=fold('Opérations du titre · '+history.length,history.map(o=>
     '<div class="wd-record"><span>'+e(labelType[o.type])+'<small>'+frDate(o.date)+'</small></span><b>'+operationLabel(o,cur)+'</b></div>').join(''));
   const plan=s.strategy||{},months=(plan.dividendMonths||[]).map(m=>monthLabels[m-1]).filter(Boolean);
-  html+=fold('Classification et stratégie',pair('Symbole',s.symbol||'—')+pair('ISIN',s.isin||'—')+pair('Marché',s.marketMic||'—')+
+  html+=fold('Classification et stratégie',pair('Type de titre',s.assetType||'Autre')+pair('Symbole',s.symbol||'—')+pair('ISIN',s.isin||'—')+pair('Marché',s.marketMic||'—')+
    pair('Secteur',s.sector||'—')+pair('Zone',s.geography||'—')+pair('Horizon',s.strategy?.horizon||'—')+
    (plan.listing?pair('Code EODHD',plan.listing):'')+
    (months.length?pair('Dividendes attendus',months.join(', ')):'')+
@@ -761,7 +834,7 @@
    (plan.priceAbove?pair('Seuil haut',plan.priceAbove+' '+cur):'')+
    (Number(plan.maxWeight)>0?pair('Poids maximal',plan.maxWeight+' %'):'')+
    (plan.thesis?'<p>'+e(plan.thesis)+'</p>':'')+
-   (editable?btn('Modifier la stratégie et les cours','strategy',s.id,'soft'):''));
+   (editable?btn('Modifier le type et la stratégie','strategy',s.id,'soft'):''));
 
   return html;
  }
@@ -821,6 +894,7 @@
     '<label class="w201-field">Nature du cours<select name="kind"><option value="manuel">Manuel</option><option value="clôture">Clôture</option><option value="différé">Différé</option></select></label>';
   }else if(k==='strategy'){
    content=formHead('Ma stratégie',(s?.name||'Titre')+' · Ces repères ne déclenchent ni alerte ni ordre.')+
+    '<label class="w201-field">Type de titre<select name="classification">'+['Action','ETF','Fonds','Obligation','Crypto','Autre'].map(t=>'<option '+(s?.assetType===t?'selected':'')+'>'+t+'</option>').join('')+'</select></label>'+
     fld('Code EODHD, place incluse (facultatif)','listing',s?.strategy?.listing||'','text','placeholder="Ex. ABC.PA" maxlength="31"')+
     fld('Secteur','sector',s?.sector||'','text','maxlength="60"')+
     fld('Géographie','geography',s?.geography||'','text','maxlength="60"')+
@@ -906,10 +980,28 @@
   }));
   const form=rootNode.querySelector('#w201-form');
   if(form)form.addEventListener('submit',event=>{event.preventDefault();submit(form).catch(ex=>showError(ex));});
+  rootNode.querySelectorAll('[data-uc-tab]').forEach(t=>t.onclick=()=>{
+   rootNode.querySelectorAll('[data-uc-tab]').forEach(b=>b.setAttribute('aria-pressed',String(b===t)));
+   rootNode.querySelectorAll('[data-uc-chart]').forEach(c=>c.hidden=c.dataset.ucChart!==t.dataset.ucTab);
+  });
   const live=form?.querySelector('#wd-sum');
   if(live){
    const fields=form.elements,prior=load(pick()).insurance?.netCents;
+   const rows=form.querySelector('#uc-rows'),status=form.querySelector('#uc-status'),use=form.querySelector('#uc-total');
    const recalc=()=>{
+    form.querySelector('#uc-profile').hidden=fields.management.value!=='managed';
+    use.hidden=true;status.textContent='';
+    if(rows.childElementCount){
+     try{
+      const sum=[...rows.querySelectorAll('[name="ucAmount"]')].reduce((n,x)=>n+E.cents(x.value),0);
+      if(!Number.isSafeInteger(sum))throw Error();
+      const total=fields.units.value?E.cents(fields.units.value):null;
+      status.textContent='Supports · '+fmt(sum,pick().currency)+(total===null?'':sum===total?' · Total vérifié':
+       (sum>total?' · Dépassement de ':' · Reste à détailler ')+fmt(Math.abs(total-sum),pick().currency));
+      use.hidden=sum===total||sum<=0;
+      use.onclick=()=>{fields.units.value=amountInput(sum);recalc();};
+     }catch{status.textContent='Complète les montants des supports.';}
+    }
     if(fields.netMode){
      const mode=fields.netMode.value;
      fields.net.readOnly=mode!=='manual';
@@ -927,6 +1019,12 @@
      live.textContent='Valeur du contrat · '+fmt(sum,pick().currency);
     }catch{live.textContent='Complète les deux montants pour voir le total.';}
    };
+   form.querySelector('#uc-more').onclick=()=>{
+    rows.insertAdjacentHTML('beforeend',ucRow({},pick().currency));recalc();
+    rows.lastElementChild.querySelector('input').focus();
+   };
+   rows.onclick=ev=>{if(ev.target.matches('[data-uc-remove]')){ev.target.closest('fieldset').remove();recalc();}};
+   fields.management.onchange=recalc;
    fields.netMode?.addEventListener('change',()=>{fields.net.value=amountInput(prior);recalc();});
    form.addEventListener('input',recalc);recalc();
   }
@@ -1060,9 +1158,11 @@
     netCents=p.insurance.netCents+(get('netMode')==='out'?-movement:movement);
     if(!Number.isSafeInteger(netCents)||netCents<0)throw Error('Vérifie le cumul net sur ton relevé.');
    }
-   const insurance={netCents,schema:1,status:'confirmed',date,source,unitsDetail,euroCents,unitsCents,totalCents};
+   const supports=readSupports(fd),management=get('management'),profile=management==='managed'?get('profile'):'';
+   ucBreakdown(supports,unitsCents,'name');
+   const insurance={management,profile,supports,netCents,schema:1,status:'confirmed',date,source,unitsDetail,euroCents,unitsCents,totalCents};
    const snapshots=(p.snapshots||[]).filter(x=>!String(x.source||'').startsWith('Assurance-vie : ')||x.date!==date);
-   snapshots.push({date,netCents,valueCents:totalCents,source:'Assurance-vie : '+source,estimated:false});
+   snapshots.push({date,netCents,management,profile,supports,euroCents,unitsCents,valueCents:totalCents,source:'Assurance-vie : '+source,estimated:false});
    next={...p,openingDate:p.insurance?p.openingDate:date,insurance,
     snapshots:snapshots.sort((a,b)=>a.date.localeCompare(b.date)),status:'draft'};
    const check=insuranceSummary(next);
@@ -1082,7 +1182,7 @@
    const isin=get('isin').toUpperCase(),marketMic=get('mic').toUpperCase();
    if(isin&&!E.isinValid(isin))throw Error('ISIN invalide.');
    if(marketMic&&!E.micValid(marketMic))throw Error('MIC invalide.');
-   const fields={name,symbol,assetType:get('assetType'),isin,marketMic,
+   const fields={name,symbol,assetType:get('assetType'),typeConfirmed:true,isin,marketMic,
     sector:get('sector'),geography:get('geography'),quantityMicro:quantity,costBasisCents:cost};
    if(kind==='new-position'){
     if(p.catalog.some(s=>s.symbol===symbol))throw Error('Symbole déjà suivi dans ce portefeuille.');
@@ -1113,7 +1213,7 @@
    if(listing&&!/^[A-Z0-9_-]{1,20}\.[A-Z0-9]{2,10}$/.test(listing))throw Error('Code attendu sous la forme SYMBOLE.PLACE');
    const strategy={listing,dividendMonths:fd.getAll('months').map(Number),thesis:get('thesis'),horizon:get('horizon'),
     priceBelow:get('priceBelow'),priceAbove:get('priceAbove'),maxWeight:max};
-   const update=s=>s.id===selected?{...s,strategy,sector:get('sector'),geography:get('geography')}:s;
+   const update=s=>s.id===selected?{...s,strategy,typeConfirmed:true,assetType:get('classification'),sector:get('sector'),geography:get('geography')}:s;
    next={...p,positions:p.positions.map(update),catalog:p.catalog.map(update)};
   }else if(kind==='integrate'){
    if(fd.get('approved')!=='on')throw Error('Vérifie les soldes avant de confirmer.');
@@ -1589,5 +1689,5 @@
     '<div class="pat-signed"><i style="width:'+(50*Math.abs(l.profitCents)/max)+'%;'+(l.profitCents<0?'right:50%;background:#ad5253':'left:50%')+'"></i></div>').join(''):'')+'</div>';
  }
  function openBalance(){accountId='';selected='';error='';handle('balance','');}
- return Object.freeze({connect,open,openBalance,paint,boardRows,boardFx,stopPrices,blank,load,reconcile,insuranceSummary,productionSummary,evaluateStrict,dashboardSummary,portfolioOverview,netWorthBridge});
+ return Object.freeze({connect,open,openBalance,paint,boardRows,boardFx,stopPrices,blank,load,capturedType,ucBreakdown,reconcile,insuranceSummary,productionSummary,evaluateStrict,dashboardSummary,portfolioOverview,netWorthBridge});
 });

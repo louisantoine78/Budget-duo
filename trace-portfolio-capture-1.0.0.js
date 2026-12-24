@@ -231,7 +231,7 @@
      const base=P.normalized(row.name).replace(/ /g,'_').slice(0,15)||'TITRE';
      let symbol=base,n=1;
      while(next.catalog.some(s=>s.symbol===symbol)){symbol=base.slice(0,11)+'_'+n++;if(n>99)throw Error('Symbole non unique');}
-     const item={id,name:row.name,symbol,assetType:/ETF|UCITS/i.test(row.name)?'ETF':'Action',
+     const item={id,name:row.name,symbol,assetType:root.TraceWealth201.capturedType?.(row.name)||(/ETF/i.test(row.name)?'ETF':'Action'),
        isin:'',marketMic:'',sector:'',geography:'',quantityMicro:row.quantityMicro,
        costBasisCents:row.costBasisCents,strategy:{}};
      next.positions.push(item);next.catalog.push(item);

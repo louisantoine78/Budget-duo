@@ -20,7 +20,7 @@ function show(title,content){
 function releaseManualImage(){
  if(manualImageUrl){try{URL.revokeObjectURL(manualImageUrl);}catch(_){}manualImageUrl='';}
 }
-function close(){releaseManualImage();node()?.classList.add('hidden');node().innerHTML='';window.TraceImportCalendar?.render?.();}
+function close(){window.TraceHomeReview?.refresh?.();releaseManualImage();node()?.classList.add('hidden');node().innerHTML='';window.TraceImportCalendar?.render?.();}
 function proposedType(row,accountId=account){
  const a=bridge().accounts().find(z=>z.id===accountId);
  const name=String(row.name||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
@@ -60,7 +60,9 @@ function outcome(summary){
       buckets[key].length+' opération(s) à vérifier</small></span><span class="trace-smart-bucket-arrow">›</span></button>').join('')+
   (keys.length?'':'<p class="trace-smart-empty">'+(failed.length?'Aucune ligne enregistrée par les captures échouées. Consulte les erreurs et réessaie ci-dessus.':'Aucune opération en attente pour ce compte.')+'</p>')+'</div>'+
   (unknown?'<div class="trace-smart-alert">'+unknown+' ligne(s) sans date à attribuer avant confirmation.</div>':'')+
-  '<button type="button" class="secondary full" id="smartDone">Revenir au calendrier</button>');
+  (keys.length?'<button type="button" class="primary full" id="tq-start">Revoir les cartes</button>':'')+
+  '<button type="button" class="secondary full" id="smartDone">Fermer</button>');
+ if(keys.length&&$('#tq-start'))$('#tq-start').onclick=()=>review(account);
  $('#smartDone').onclick=close;
  node().querySelectorAll('[data-smart-day]').forEach(b=>b.onclick=()=>openDay(account,b.dataset.smartDay));
  node().querySelectorAll('[data-smart-retry]').forEach(b=>b.onclick=()=>{
@@ -123,6 +125,7 @@ function openManualCapture(index){
 }
 async function loadFiles(files){
  if(busy)return;
+ const beforeIds=new Set(pending().map(x=>x.id));
  const batchAccount=account,bank=bridge().accounts().find(a=>a.id===batchAccount);
  if(!bank)return;
  busy=true;
@@ -158,7 +161,7 @@ async function loadFiles(files){
     date:row.date||'',name:row.name||'',
     amount:row.needsReview?null:row.amount,
     suggestedAmount:Number(row.amount)>0?Number(row.amount):null,
-    sourcePreview:row.sourcePreview||'',needsReview:Boolean(row.needsReview||row.ambiguous||
+    sourcePreview:row.sourcePreview||'',needsReview:Boolean(row.needsReview||row.ambiguous||data.quality?.reviewRequired||
      (pendingHeading&&postedHeading&&!data.structuredCandidates?.length)),
     needsDateReview:Boolean(row.needsDateReview),
     type:proposedType(row,batchAccount),
@@ -180,6 +183,12 @@ async function loadFiles(files){
   }
  }
  busy=false;account=batchAccount;
+ window.TraceHomeReview?.refresh?.();
+ if(!failed&&!failedCaptures.some(x=>x.accountId===account)&&(added||matched||recovered)&&pending().length&&bridge().smartApproveDraft){
+  const fresh=pending().filter(x=>!beforeIds.has(x.id)).map(x=>x.id);
+  return review(account,fresh,fresh.length+' nouvelle(s) · '+(pending().length-fresh.length)+' déjà en attente'+
+   (unbilled?' · '+unbilled+' non facturée(s) exclue(s)':''));
+ }
  outcome(added+' nouvelle(s) opération(s) pour '+bank.name+' · '+matched+' déjà reconnue(s)'+
   (suppressed?' · '+suppressed+' exclusion(s) respectée(s)':'')+
   (unbilled?' · '+unbilled+' autorisation(s) non facturée(s) exclue(s) du solde':'')+
@@ -582,10 +591,131 @@ function readRow(el){
   foreignNatureConfirmed:!!q('.smart-foreign-nature-confirm')?.checked,
   creditChecked:!!q('.smart-credit-confirm')?.checked,verified:true};
 }
+// A review session only stores identifiers. Re-read the live draft and its
+// duplicate checks before every approval. Leaving a card never posts a row.
+function quickReason(d,bank){
+ const b=bridge(),guide=window.TraceImportGuide;
+ if(!d.date||d.needsDateReview||!window.TraceInternational.calendarDate(d.date))return 'Date à vérifier';
+ if(d.needsAmountReview||d.needsReview||!(Number(d.amount)>0)||!window.TraceInternational.exactMoney(d.amount))return 'Montant à vérifier sur la capture';
+ if(!d.name||d.name.length<2)return 'Libellé à compléter';
+ const probe=b.inspect([{date:d.date,name:d.name,amount:d.amount,type:d.type}],bank.id)[0];
+ if(b.smartDuplicateMatches(d.id).length||probe?.matchId||['already','possible'].includes(probe?.status))return 'Doublon possible · compare les opérations';
+ if(probe?.status!=='missing'||!probe.accountingIncluded)return 'Vérifie la date de référence du compte';
+ if(bank.currency!=='CAD')return 'Devise étrangère · vérifie la conversion';
+ if(d.type!=='expense'||d.bankDirection==='in'||!guide.safeForQuickApproval(bank.type,d.type,d.name)||
+    guide.suggest(bank.type,d.type,d.name)!=='expense'||guide.direction(d.type,bank.type,d.name)!=='out')
+  return 'Vérifie la nature et le sens du mouvement';
+ return '';
+}
+function review(accountId,first=[],notice=''){
+ if(busy)return;
+ const b=bridge(),bank=b.accounts().find(x=>x.id===accountId);
+ if(!bank)return;
+ account=accountId;
+ const initial=pending(),queue=[...new Set([...first,...initial.map(x=>x.id)])],total=queue.length,owner=b.currentOwner();
+ let saved=0,ignored=0;
+ function draw(){
+  if(account!==accountId||b.currentOwner()!==owner||!b.accounts().some(x=>x.id===accountId))return close();
+  const live=pending(),rows=new Map(live.map(x=>[x.id,x]));
+  while(queue.length&&!rows.has(queue[0]))queue.shift();
+  const d=rows.get(queue[0]);
+  window.TraceHomeReview?.refresh?.();
+  if(!d){
+   show('Bilan de la revue','<div class="tq-card"><small>'+esc(bank.name)+'</small><h3>'+saved+' validée(s) · '+ignored+' écartée(s)</h3>'+
+    '<p>'+(live.length?live.length+' opération(s) encore à vérifier. Les brouillons restent disponibles.':'Aucun brouillon de capture en attente sur ce compte.')+'</p>'+
+    (live.length?'<button class="primary full" id="tq-resume">Reprendre les cartes</button>':'')+
+    '<button class="secondary full" id="tq-end">Terminer</button></div>');
+   $('#tq-resume')?.addEventListener('click',()=>review(accountId));
+   $('#tq-end').onclick=close;return;
+  }
+  const reason=quickReason(d,bank),cats=reason?[]:b.importCategoryOptions('expense'),
+   selected=reason?'':b.suggestImportCategory({...d,amountCAD:d.amount}),
+   recipients=reason?[]:b.importRecipients().filter(x=>x.id!=='custom'),
+   amount=d.amount>0?window.TraceInternational.money(d.amount,bank.currency):'À vérifier',
+   date=window.TraceInternational.calendarDate(d.date)?dayLabel(d.date):'Date à compléter',
+   index=total-queue.length+1;
+  show('À vérifier · '+index+' / '+total,
+   '<div class="tq-deck"><progress max="'+total+'" value="'+index+'" aria-label="Progression"></progress>'+
+   (notice?'<small>'+esc(notice)+'</small>':'')+
+   '<article class="tq-card" id="tq-card"><div class="tq-swipe"><small>'+esc(bank.name)+' · '+esc(bank.currency)+'</small>'+
+   '<h3>'+esc(d.name||'Libellé manquant')+'</h3><strong>'+esc(amount)+'</strong>'+
+   '<p>'+esc(date)+' · '+esc(d.bankDirection==='in'?'Crédit':d.bankDirection==='out'?'Débit':typeName(d.type))+'</p>'+
+   (d.sourcePreview&&/^data:image\/(?:png|jpeg|webp);base64,/i.test(d.sourcePreview)?'<img alt="Ligne de la capture" src="'+esc(d.sourcePreview)+'">':'')+'</div>'+
+   (reason?'<p class="tq-alert">'+esc(reason)+'</p>':
+    '<label>Catégorie de dépense<select class="input" id="tq-cat">'+options(cats,selected,'Choisir une catégorie')+'</select></label>'+
+    '<label>Pour qui ?<select class="input" id="tq-who">'+options(recipients,owner,'')+'</select></label>')+
+   '<p id="tq-feedback" role="status"></p><div class="tq-actions"><button id="tq-later">Plus tard</button>'+
+   '<button id="tq-yes">'+(reason?'Vérifier':'Valider')+'</button></div>'+
+   '<small>'+(reason?'Glisse à gauche pour garder cette ligne en attente.':'← Plus tard · Glisse sur le montant · Valider →')+'</small></article>'+
+   '<div class="tq-links">'+(reason?'':'<button id="tq-edit">Modifier</button>')+
+   '<button id="tq-ignore">Écarter</button><button id="tq-days">Par jour</button></div></div>');
+  notice='';
+  const card=$('#tq-card'),yes=$('#tq-yes'),msg=$('#tq-feedback'),cat=$('#tq-cat'),who=$('#tq-who');
+  const next=()=>{queue.shift();draw();};
+  const edit=()=>{
+   if(busy)return;
+   openDay(accountId,d.date||'',d.id,result=>{if(pending().some(x=>x.id===d.id))draw();else{if(result==='ignored')ignored++;else saved++;next();}});
+  };
+  $('#tq-edit')?.addEventListener('click',edit);
+  $('#tq-days').onclick=()=>{if(!busy)outcome('Opérations en attente');};
+  $('#tq-later').onclick=()=>{if(!busy)next();};
+  const ready=()=>!reason&&cats.some(c=>c.id===cat.value)&&recipients.some(x=>x.id===who.value);
+  if(cat){cat.onchange=()=>{yes.disabled=!ready();};cat.onchange();}
+  const save=async excluding=>{
+   if(busy||!card.isConnected)return;
+   if(!excluding&&!ready()){msg.textContent='Choisis une catégorie pour valider.';return;}
+   const current=pending().find(x=>x.id===d.id);
+   if(!current||JSON.stringify(current)!==JSON.stringify(d)||accountId!==account||owner!==b.currentOwner()||
+      !b.accounts().some(x=>x.id===bank.id&&x.type===bank.type&&x.currency===bank.currency)||
+      (!excluding&&quickReason(current,bank))){draw();return;}
+   const controls=node().querySelectorAll('.tq-deck button,.tq-deck select');
+   busy=true;controls.forEach(x=>x.disabled=true);msg.textContent='Enregistrement…';
+   try{
+    if(excluding){await b.smartIgnoreDraft(d.id);ignored++;}
+    else{
+     const result=await b.smartApproveDraft(d.id,{date:d.date,name:d.name,amount:d.amount,type:'expense',
+      categoryId:cat.value,beneficiary:who.value,verified:true,allowPossibleDuplicate:false});
+     if(!result?.alreadySaved)saved++;
+    }
+   }catch(error){controls.forEach(x=>x.disabled=false);msg.textContent=error.message;busy=false;return;}
+   busy=false;next();
+  };
+  yes.onclick=reason?edit:()=>save(false);
+  $('#tq-ignore').onclick=()=>{
+   if(busy)return;
+   msg.innerHTML='Écarter cette ligne sans modifier les soldes ?<div class="tq-actions"><button id="tq-cancel">Annuler</button><button id="tq-confirm">Écarter la ligne</button></div>';
+   $('#tq-cancel').onclick=()=>{msg.textContent='';};
+   $('#tq-confirm').onclick=()=>save(true);
+  };
+  const zone=card.querySelector('.tq-swipe');
+  let touch=null;
+  zone.onpointerdown=e=>{
+   if(busy||!e.isPrimary||e.button!==0)return;
+   touch={x:e.clientX,y:e.clientY,id:e.pointerId};
+   zone.setPointerCapture?.(e.pointerId);
+  };
+  const reset=()=>{touch=null;card.style.transform='';card.removeAttribute('data-way');};
+  zone.onpointercancel=reset;
+  zone.onpointermove=e=>{
+   if(!touch||touch.id!==e.pointerId)return;
+   const dx=e.clientX-touch.x;
+   if(Math.abs(e.clientY-touch.y)>38)return reset();
+   card.style.transform='translateX('+Math.min(32,Math.max(-32,dx/3))+'px)';
+   card.dataset.way=dx<-72?'later':dx>72&&ready()?'approve':'';
+  };
+  zone.onpointerup=e=>{
+   if(!touch||touch.id!==e.pointerId)return;
+   const dx=e.clientX-touch.x,dy=e.clientY-touch.y;reset();
+   if(busy||Math.abs(dy)>38||Math.abs(dx)<84)return;
+   if(dx<0)next();else if(!reason)void save(false);
+  };
+ }
+ draw();
+}
 function openUnknown(accountId){openDay(accountId,'');}
-function openDay(accountId,date){
+function openDay(accountId,date,focusId='',resume=null){
  account=accountId;const bank=bridge().accounts().find(a=>a.id===account);if(!bank)return;
- const drafts=bridge().smartDrafts(account,date),known=Boolean(date),
+ const drafts=bridge().smartDrafts(account,date).filter(x=>!focusId||x.id===focusId),known=Boolean(date),
   targetCard=known&&bank.type==='checking'?(bridge().accounts().filter(a=>a.type==='card').length===1?bridge().accounts().find(a=>a.type==='card'):null):null,
   info=known?bridge().importDayInfo(account,date):null,
   unknown=known?bridge().smartDrafts(account,'').length:0,
@@ -604,13 +734,13 @@ function openDay(accountId,date){
   '<p id="smartDedupSummary" class="trace-smart-dedup-summary" role="status"></p>'+ 
   (drafts.length?'<div class="trace-smart-draft-list">'+drafts.map((d,i)=>rowForm(d,bank,bridge().accounts(),known,known&&i===0)).join('')+'</div>':
    '<div class="trace-smart-empty">Aucune opération en attente pour cette journée.</div>')+
-  (known?'<div class="trace-smart-finish"><strong>La journée est complète ?</strong><p>Confirme seulement lorsque toutes les captures ont été ajoutées.</p>'+
+  (known&&!focusId?'<div class="trace-smart-finish"><strong>La journée est complète ?</strong><p>Confirme seulement lorsque toutes les captures ont été ajoutées.</p>'+
    '<button class="primary full" id="smartFinishDay" type="button"'+(canFinish?'':' disabled')+'>Valider la journée</button>'+
    (canFinish?'':'<p class="trace-smart-waiting">'+(drafts.length?drafts.length+' opération(s) à confirmer. ':'')+
     (unknown?unknown+' date(s) encore à identifier. ':'')+
     (info?.unresolved?'Lignes OCR à revérifier.':'')+'</p>')+
    '<div id="smartFinishMessage" class="trace-smart-feedback" role="status"></div></div>':'')+
-  (known&&drafts.length?'<div class="trace-smart-reset-zone"><button class="trace-smart-reset-trigger" type="button" id="smartResetDay">Recommencer l’import de cette journée</button>'+
+  (known&&!focusId&&drafts.length?'<div class="trace-smart-reset-zone"><button class="trace-smart-reset-trigger" type="button" id="smartResetDay">Recommencer l’import de cette journée</button>'+
     '<div id="smartResetPrompt" hidden><strong>Remettre '+drafts.length+' brouillon(s) de côté ?</strong>'+
     '<p>Cette action retire seulement les opérations encore en attente du '+esc(dayLabel(date))+'. '+
     (info?.confirmed?info.confirmed+' transaction(s) déjà validée(s) seront conservée(s). ':'')+
@@ -619,7 +749,10 @@ function openDay(accountId,date){
     '<button type="button" class="trace-smart-reset-cancel" id="smartCancelReset">Annuler</button>'+
     '<small id="smartResetFeedback" role="status"></small></div></div>':'')+
   '<button class="secondary full trace-smart-return" id="smartBack" type="button">Toutes les journées</button>');
- $('#smartBack').onclick=()=>outcome('Opérations en attente sur ce compte');
+ if(focusId&&resume){
+  $('#smartBack').textContent='Retour aux cartes';
+  $('#smartBack').onclick=()=>{if(!busy)resume();};
+ }else $('#smartBack').onclick=()=>outcome('Opérations en attente sur ce compte');
  const content=$('#smartContent');
  $('#smartMoveDayToCard')?.addEventListener('click',()=>{
   $('#smartMoveDayConfirm').hidden=false;$('#smartMoveDayToCard').hidden=true;
@@ -730,7 +863,7 @@ function openDay(accountId,date){
     }
     busy=true;
     const btn=el.querySelector('.smart-card-match-confirm');btn.disabled=true;btn.textContent='Rapprochement…';
-    try{await bridge().smartMatchCardPaymentDraft(values.id,values,target);busy=false;openDay(account,date);}
+    try{await bridge().smartMatchCardPaymentDraft(values.id,values,target);busy=false;resume?resume():openDay(account,date);}
     catch(e){busy=false;btn.disabled=false;btn.textContent='Associer les deux lignes sans nouvelle transaction';el.querySelector('.trace-smart-feedback').textContent=String(e.message||e);}
    });
    el.querySelector('.smart-who').onchange=()=>synchronizeRow(el);
@@ -771,7 +904,7 @@ function openDay(accountId,date){
     const v=readRow(el),button=el.querySelector('.smart-approve');
     if(!v.amountChecked){el.querySelector('.trace-smart-feedback').textContent='Vérifie le montant sur ta capture bancaire.';return;}
     busy=true;button.disabled=true;button.textContent='Enregistrement…';
-    try{await bridge().smartApproveDraft(v.id,v);busy=false;openDay(account,date);}
+    try{await bridge().smartApproveDraft(v.id,v);busy=false;resume?resume():openDay(account,date);}
     catch(e){busy=false;el.querySelector('.trace-smart-feedback').textContent=e.message;updateDuplicateReview(el);}
    };
   }else{
@@ -781,16 +914,17 @@ function openDay(accountId,date){
     try{
      const draft=drafts.find(x=>x.id===el.dataset.smartId);
      await bridge().smartSaveDraft(el.dataset.smartId,{date:dateValue,name:draft?.name});
-     busy=false;openDay(account,'');
+     busy=false;resume?resume():openDay(account,'');
     }catch(e){busy=false;btn.disabled=false;el.querySelector('.trace-smart-feedback').textContent=e.message;}
    };
   }
   el.querySelector('.smart-ignore').onclick=()=>{
    const btn=el.querySelector('.smart-ignore');
    if(btn.dataset.sure!=='yes'){btn.dataset.sure='yes';btn.textContent='Confirmer l’exclusion';return;}
-   btn.disabled=true;
-   bridge().smartIgnoreDraft(el.dataset.smartId).then(()=>openDay(account,date))
-    .catch(e=>{btn.disabled=false;el.querySelector('.trace-smart-feedback').textContent=e.message;});
+   if(busy)return;
+   btn.disabled=true;busy=true;
+   bridge().smartIgnoreDraft(el.dataset.smartId).then(()=>{busy=false;window.TraceHomeReview?.refresh?.();resume?resume('ignored'):openDay(account,date);})
+    .catch(e=>{busy=false;btn.disabled=false;el.querySelector('.trace-smart-feedback').textContent=e.message;});
   };
  });
  $('#smartResetDay')?.addEventListener('click',()=>{
@@ -820,5 +954,5 @@ $('#traceSmartFiles')?.addEventListener('change',e=>{
  if(files.length)void loadFiles(files);
 });
 document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;const dialog=document.getElementById('traceSmartCategoryCreator');if(dialog){dialog.remove();return;}if(!busy&&!node()?.classList.contains('hidden'))close();});
-window.TraceSmartInbox={start,openDay,openUnknown,overview:(accountId)=>{account=accountId;outcome('Opérations en attente');},close};
+window.TraceSmartInbox={start,review,openDay,openUnknown,overview:(accountId)=>{account=accountId;outcome('Opérations en attente');},close};
 })();

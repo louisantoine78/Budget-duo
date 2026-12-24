@@ -351,9 +351,17 @@ async function journalQA(page,label){
  await page.check('[name="approved"]');await save();
  await act('insurance');await page.selectOption('[name="netMode"]','in');
  await fill({date:'2024-02-02',units:'35',flow:'10'});
+ await page.selectOption('[name="management"]','managed');await fill({profile:'Équilibré'});
+ await page.tap('#uc-more');await fill({ucName:'Fonds test',ucGeo:'Asie',ucSector:'Santé',ucAmount:'30',ucKind:'Actions'});
+ await assertLayout(page,label,'insurance-supports');
+ assert.match(await page.innerText('#uc-status'),/Reste à détailler/);
  await page.check('[name="approved"]');await save();
  assert.equal(await page.evaluate(()=>journalFixture[3].investments201.insurance.netCents),11000);
  assert.match(await page.innerText('.wd-chart'),/Variation hors apports/);
+ await page.tap('[data-uc-tab="geography"]');
+ assert.match(await page.innerText('[data-uc-chart="geography"]'),/Asie/);
+ assert.equal(await page.evaluate(()=>journalFixture[3].investments201.insurance.totalCents),11500);
+ await assertLayout(page,label,'insurance-allocation');
  await page.evaluate(()=>TraceWealth201.open('a2'));
  assert.equal(await page.locator('[data-w201="new-position"]').count(),0);
 }
