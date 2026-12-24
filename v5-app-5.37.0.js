@@ -103,7 +103,7 @@ function openTraceTransfers(focus='',due=null){
    '<label><span id="tr-when">Date du virement</span><input class="input" type="date" name="day" required value="'+(due?.date||today)+'"></label>'+
    '<div id="tr-preview" class="wd-bank-grid" aria-live="polite"></div>'+
    '<label hidden id="tr-duplicate"><input type="checkbox" name="distinct"> J’ai vérifié, il s’agit d’un autre mouvement.</label>'+
-   '<p role="alert" class="w201-error" id="tr-error"></p><button type="submit" class="primary full" id="tr-save"></button></form>':
+   '<p role="alert" class="w201-error" id="tr-error"></p><button type="button" class="primary full" id="tr-save"></button></form>':
    '<p class="empty-note">Il faut un compte courant et un autre compte courant ou une épargne liée avec un solde initial.</p>')+
   '<p id="tr-message" role="alert"></p><button class="secondary full" id="tr-back">'+(due?'Retour aux virements':'Fermer')+'</button></div>');
  const wrap=$('#sheetBody .tr-wrap'),form=$('#tr-entry'),message=$('#tr-message');
@@ -168,10 +168,12 @@ function openTraceTransfers(focus='',due=null){
   if(cross)[f.debit.value,f.credit.value]=[f.credit.value,f.debit.value];
   preview();
  };
- form.oninput=ev=>{if(ev.target!==f.distinct)preview();};
- form.onchange=ev=>{if(ev.target!==f.distinct)preview();};preview();
- form.onsubmit=async ev=>{
-  ev.preventDefault();if(pending||!current())return;
+ // Keep the tap target stable when iOS finishes editing the amount on blur.
+ f.debit.oninput=f.credit.oninput=f.day.oninput=preview;
+ if(!due)f.frequency.onchange=preview;
+ preview();
+ button.onclick=form.onsubmit=async ev=>{
+  ev.preventDefault();if(pending||!current()||!form.reportValidity())return;
   const {from,to,schedule,debit,credit,date}=values(),savings=from.savings?from:to.savings?to:null;
   pending=true;button.disabled=true;
   try{

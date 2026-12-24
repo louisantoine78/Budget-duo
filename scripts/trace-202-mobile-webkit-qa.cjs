@@ -230,6 +230,8 @@ async function saveImage(page,label,step){
 }
 async function transfersQA(page,label){
  const app=fs.readFileSync(path.join(root,'v5-app-5.37.0.js'),'utf8');
+ await page.addStyleTag({path:path.join(root,'v5-5.31.17.css')});
+ await page.addStyleTag({path:path.join(root,'trace-wealth-201.css')});
  await page.addScriptTag({path:path.join(root,'trace-international-1.0.0.js')});
  const code=app.slice(app.indexOf('const tracePlanLabels='),app.indexOf('// Keep the board'));
  await page.addScriptTag({content:`(()=>{
@@ -243,7 +245,9 @@ async function transfersQA(page,label){
  document.body.innerHTML='<main id="lab-stage"><button id="traceDue"></button><div id="sheetBody"></div></main>';
  const openSheet=(_,html)=>$('#sheetBody').innerHTML=html,closeSheet=()=>$('#sheetBody').innerHTML='';
  ${code}
- window.trQA={state,openTraceTransfers,traceTransferList};
+ const events=[];
+ for(const kind of ['touchstart','focusout','click','submit','invalid'])document.addEventListener(kind,e=>events.push(kind+'-'+e.target.id),true);
+ window.trQA={state,openTraceTransfers,traceTransferList,events};
  openTraceTransfers('s:s');
  })();`});
  assert.equal(await page.inputValue('[name="dest"]'),'s:s');
@@ -253,7 +257,7 @@ async function transfersQA(page,label){
  await assertLayout(page,label,'planned-transfer');
  await page.tap('#tr-save');
  await page.waitForSelector('[data-book]',{timeout:4000}).catch(async e=>{
-  console.log('TRANSFER_STATUS',await page.evaluate(()=>JSON.stringify({html:document.body.innerText.slice(-650),state:trQA.state,invalid:[...document.querySelectorAll('input:invalid')].map(e=>[e.name,e.value])})));
+  console.log('TRANSFER_STATUS',await page.evaluate(()=>JSON.stringify({html:document.body.innerText.slice(-650),state:trQA.state,events:trQA.events,invalid:[...document.querySelectorAll('input:invalid')].map(e=>[e.name,e.value])})));
   throw e;
  });
  assert.equal(await page.evaluate(()=>trQA.state.transactions.length),0);
