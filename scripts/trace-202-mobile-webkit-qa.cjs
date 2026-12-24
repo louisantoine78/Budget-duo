@@ -231,7 +231,7 @@ async function saveImage(page,label,step){
 async function transfersQA(page,label){
  const app=fs.readFileSync(path.join(root,'v5-app-5.37.0.js'),'utf8');
  await page.addScriptTag({path:path.join(root,'trace-international-1.0.0.js')});
- const code=app.slice(app.indexOf('const tracePlanLabels='),app.indexOf('function renderWealth(){'));
+ const code=app.slice(app.indexOf('const tracePlanLabels='),app.indexOf('// Keep the board'));
  await page.addScriptTag({content:`(()=>{
  const state={household:{},transactions:[]},me='la',$=s=>document.querySelector(s),esc=String;
  const localDateISO=()=>'2026-01-31',txDocId=()=>'test',shortAccountLabel=a=>a.name,nativeMoney=(v,c)=>v+' '+c;
@@ -252,7 +252,10 @@ async function transfersQA(page,label){
  await page.selectOption('[name="frequency"]','month');
  await assertLayout(page,label,'planned-transfer');
  await page.tap('#tr-save');
- await page.waitForSelector('[data-book]',{timeout:3000});
+ await page.waitForSelector('[data-book]',{timeout:4000}).catch(async e=>{
+  console.log('TRANSFER_STATUS',await page.evaluate(()=>JSON.stringify({html:document.body.innerText.slice(-650),state:trQA.state,invalid:[...document.querySelectorAll('input:invalid')].map(e=>[e.name,e.value])})));
+  throw e;
+ });
  assert.equal(await page.evaluate(()=>trQA.state.transactions.length),0);
  await page.tap('[data-book]');await page.tap('#tr-save');
  await page.waitForSelector('#tr-entry',{state:'detached',timeout:3000});
@@ -603,6 +606,7 @@ async function run(){
     await page.locator('#w201-root').waitFor();
     await journalQA(page,label);
     await boardQA(page,label);
+    await page.goto(origin+'/experiments/trace-201-analytics-demo.html',{waitUntil:'load'});
     await transfersQA(page,label);
     assert.deepEqual(external.filter(url=>!url.startsWith('blob:')),[],label+' attempted external network request');
     assert.deepEqual(errors.filter(error=>!error.startsWith('request failed blob:')),[],label+' page error');

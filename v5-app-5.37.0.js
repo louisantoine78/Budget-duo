@@ -13,6 +13,196 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const initials=n=>String(n||'?').trim().split(/\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase();
 const initialBudgetMonth=new URLSearchParams(location.search).get('month');
 let client,session,household,workspaceLoadPromise=null,me='la',partner='partner',homeScope='mine',budgetScope='mine',budgetMonth=/^\d{4}-\d{2}$/.test(initialBudgetMonth||'')?initialBudgetMonth:CM,wealthScope='mine',analysisScope='mine',tab='transactions',activityMonth=CM;
+// Planned transfers are reminders. Only one confirmed transaction can move both balances.
+const tracePlanLabels={once:'Une seule fois',week:'Chaque semaine',fortnight:'Toutes les deux semaines',month:'Chaque mois'};
+function tracePlanDate(plan,n){
+ const [y,m,d]=plan.start.split('-').map(Number);
+ if(plan.frequency==='once'&&n)return null;
+ const stamp=plan.frequency==='month'?
+  Date.UTC(y,m-1+n,Math.min(d,new Date(Date.UTC(y,m+n,0)).getUTCDate())):
+  Date.UTC(y,m-1,d+n*(plan.frequency==='fortnight'?14:7));
+ return new Date(stamp).toISOString().slice(0,10);
+}
+function traceNextPlan(plan,used){
+ if(!window.TraceInternational.calendarDate(plan.start)||!Object.hasOwn(tracePlanLabels,plan.frequency))return null;
+ for(let n=plan.cursor||0;n<=used.size+(plan.cursor||0);n++){
+  const date=tracePlanDate(plan,n);
+  if(!date)return null;
+  const id=plan.id+'_'+date.replaceAll('-','');
+  if(!used.has(id))return {plan,n,date,id};
+ }
+ return null;
+}
+function traceTransferList(){
+ if(!state.household?.transferPlans?.length)return [];
+ const used=new Set((typeof trace20BalanceTransactions==='function'?trace20BalanceTransactions():state.transactions).map(t=>t.id));
+ return (state.household.transferPlans||[]).filter(p=>p.owner===me).map(p=>traceNextPlan(p,used))
+  .filter(Boolean).sort((a,b)=>a.date.localeCompare(b.date));
+}
+function traceTransferAccounts(){
+ const I=window.TraceInternational;
+ return [...visibleBankAccounts(me).filter(a=>accountType(a)==='checking'&&I.valid(a.currency||'CAD')),
+  ...trackedSavingsAccounts(me).filter(isReadySavingsAccount)].map(a=>{
+   const savings=a.savingsTracking==='linked',currency=I.currency(a);
+   return {a,savings,key:(savings?'s:':'b:')+a.id,currency,label:(savings?a.name:shortAccountLabel(a))+' · '+currency};
+  });
+}
+function traceTransferLegs(from,to,debit,credit){
+ if(from.key===to.key||from.savings&&to.savings)throw Error('Choisis deux comptes distincts dont au moins un compte courant.');
+ if(!from.savings&&!to.savings)return {accountId:from.a.id,type:'transfer',transferPurpose:null,
+  toAccountId:to.a.id,toBankAmount:credit,toBankCurrency:to.currency};
+ const saving=from.savings?from:to;
+ return {accountId:(from.savings?to:from).a.id,type:from.savings?'external_refund':'external_transfer',
+  transferPurpose:from.savings?'savings_withdrawal':'savings',investmentAccountId:saving.a.id,
+  investmentAmount:from.savings?debit:credit,investmentCurrency:saving.currency};
+}
+function traceTransferMatch(rows,from,to,date,debit,credit){
+ const I=window.TraceInternational;
+ return rows.find(t=>{
+  if(t.date!==date||!['confirmed','pending','draft'].includes(t.status))return false;
+  const incoming=['income','refund','external_refund'].includes(t.type);
+  return (!from.savings&&!incoming&&t.accountId===from.a.id&&I.amountOnAccount(t,from.a,'source')===debit)||
+   (!to.savings&&((incoming&&t.accountId===to.a.id&&I.amountOnAccount(t,to.a,'source')===credit)||
+    (t.toAccountId===to.a.id&&I.amountOnAccount(t,to.a,'destination')===credit)));
+ });
+}
+function renderTransferReminder(){
+ const today=localDateISO(),n=traceTransferList().filter(x=>x.date<=today).length;
+ const home=$('#traceDue'),activity=$('#traceTransfers');
+ if(home){home.hidden=!n;home.textContent=n+' virement'+(n>1?'s':'')+' à confirmer ›';}
+ if(activity)activity.textContent='Virements'+(n?' · '+n:'');
+}
+function openTraceTransfers(focus='',due=null){
+ const I=window.TraceInternational,model=state,owner=me,today=localDateISO(),accounts=traceTransferAccounts(),
+  lookup=key=>accounts.find(x=>x.key===key),plans=traceTransferList(),plan=due?.plan;
+ const initial=lookup(focus),bank=accounts.find(a=>!a.savings);
+ const start=plan?lookup(plan.from):initial&&!initial.savings?initial:bank;
+ const target=plan?lookup(plan.to):initial?.savings?initial:accounts.find(a=>a!==start);
+ const canEnter=start&&target&&(!plan||(start.currency===plan.currency&&target.currency===plan.toCurrency));
+ const opt=x=>'<option value="'+esc(x.key)+'">'+esc(x.label)+'</option>';
+ const list=plans.map(({plan:p,date},i)=>{
+  const from=lookup(p.from),to=lookup(p.to),valid=from&&to&&from.currency===p.currency&&to.currency===p.toCurrency;
+  return '<div class="wd-card"><small>'+tracePlanLabels[p.frequency]+' · '+date.split('-').reverse().join('/')+'</small>'+
+   '<b>'+esc(from?.label||'Compte indisponible')+' → '+esc(to?.label||'Compte indisponible')+'</b>'+
+   '<strong class="tr-sum">'+nativeMoney(p.amount,p.currency)+'</strong>'+
+   (!valid?'<small>Compte ou devise modifié. Arrête cette programmation et recrée-la.</small>':'')+
+   '<div class="tr-choices">'+(date<=today&&valid?'<button data-book="'+i+'">Confirmer</button><button data-skip="'+i+'">Passer</button>':'')+
+   '<button data-stop="'+i+'">Arrêter</button></div></div>';
+ }).join('');
+ openSheet(due?'Confirmer le virement':'Mes virements',
+  '<div class="tr-wrap"><p class="wd-info">Suivi dans TRACE uniquement. Aucun ordre bancaire. Les échéances modifient tes soldes après confirmation, sans effet sur le budget.</p>'+
+  (!due&&list?'<h3>Prochaines échéances</h3><small>Déjà importé ? Passe l’échéance après avoir vérifié le virement dans Activité.</small>'+list:'')+
+  (canEnter?'<form id="tr-entry"><h3>'+(due?'Montants constatés':'Nouveau virement')+'</h3>'+
+   '<label>Depuis<select class="input" name="src" '+(due?'disabled':'')+'>'+accounts.map(opt).join('')+'</select></label>'+
+   (!due?'<button class="linkbtn" type="button" id="tr-swap">⇅ Inverser les comptes</button>':'')+
+   '<label>Vers<select class="input" name="dest" '+(due?'disabled':'')+'></select></label>'+
+   '<div class="tr-fields"><label><span id="tr-debit"></span><input class="input" name="debit" inputmode="decimal" placeholder="0,00" required></label>'+
+   '<label id="tr-other"><span id="tr-credit"></span><input class="input" name="credit" inputmode="decimal" placeholder="0,00"></label></div>'+
+   (!due?'<label>Suivi<select name="frequency" class="input"><option value="now">Déjà effectué</option>'+
+    Object.entries(tracePlanLabels).map(([v,t])=>'<option value="'+v+'">Programmer · '+t.toLowerCase()+'</option>').join('')+'</select></label>':'')+
+   '<label><span id="tr-when">Date du virement</span><input class="input" type="date" name="day" required value="'+(due?.date||today)+'"></label>'+
+   '<div id="tr-preview" class="wd-bank-grid" aria-live="polite"></div>'+
+   '<label hidden id="tr-duplicate"><input type="checkbox" name="distinct"> J’ai vérifié, il s’agit d’un autre mouvement.</label>'+
+   '<p role="alert" class="w201-error" id="tr-error"></p><button type="submit" class="primary full" id="tr-save"></button></form>':
+   '<p class="empty-note">Il faut un compte courant et un autre compte courant ou une épargne liée avec un solde initial.</p>')+
+  '<p id="tr-message" role="alert"></p><button class="secondary full" id="tr-back">'+(due?'Retour aux virements':'Fermer')+'</button></div>');
+ const wrap=$('#sheetBody .tr-wrap'),form=$('#tr-entry'),message=$('#tr-message');
+ const current=()=>model===state&&me===owner;
+ let pending=false;
+ async function changePlans(next){
+  const before=model.household.transferPlans;
+  model.household.transferPlans=next;
+  try{await saveHouseholdSettings();}
+  catch(err){if(before===undefined)delete model.household.transferPlans;else model.household.transferPlans=before;throw err;}
+  if(current()){renderTransferReminder();if(wrap.isConnected)openTraceTransfers(focus);}
+ }
+ $('#tr-back').onclick=()=>due?openTraceTransfers(focus):closeSheet();
+ wrap.querySelectorAll('[data-book]').forEach(b=>b.onclick=()=>openTraceTransfers(focus,plans[b.dataset.book]));
+ wrap.querySelectorAll('[data-stop],[data-skip]').forEach(b=>b.onclick=async()=>{
+  const skip=b.hasAttribute('data-skip'),{plan:p,n}=plans[b.dataset.skip??b.dataset.stop];
+  if(pending||!current()||!confirm(skip?'Passer cette échéance sans toucher aux soldes ?':'Arrêter les prochaines échéances ? Les virements confirmés seront conservés.'))return;
+  pending=true;
+  const next=state.household.transferPlans.flatMap(x=>x.id!==p.id||x.owner!==me?[x]:skip&&p.frequency!=='once'?[{...x,cursor:n+1}]:[]);
+  try{await changePlans(next);}catch(err){message.textContent=err.message;}finally{pending=false;}
+ });
+ if(!canEnter)return;
+ const f=form.elements,button=$('#tr-save'),err=$('#tr-error'),dup=$('#tr-duplicate');
+ f.src.value=start.key;f.debit.value=plan?.amount||'';
+ function destinations(key){
+  const choices=accounts.filter(x=>x.key!==f.src.value&&(!lookup(f.src.value).savings||!x.savings));
+  f.dest.innerHTML=choices.map(opt).join('');
+  if(choices.some(x=>x.key===key))f.dest.value=key;
+ }
+ destinations(target.key);
+ const values=()=>{
+  const from=lookup(f.src.value),to=lookup(f.dest.value),cross=from.currency!==to.currency,
+   schedule=!due&&f.frequency.value!=='now',debit=I.exactMoney(f.debit.value.trim().replace(',','.')),
+   credit=cross?I.exactMoney(f.credit.value.trim().replace(',','.')):debit;
+  return {from,to,cross,schedule,debit,credit,date:f.day.value};
+ };
+ function preview(){
+  const {from,to,cross,schedule,debit,credit}=values();
+  dup.hidden=true;f.distinct.checked=false;err.textContent='';
+  $('#tr-debit').textContent='Débit ('+from.currency+')';$('#tr-credit').textContent='Crédit ('+to.currency+')';
+  $('#tr-other').hidden=!cross||schedule;f.credit.required=cross&&!schedule;
+  $('#tr-when').textContent=schedule?'Première échéance':'Date du virement';
+  f.day.min=schedule?today:'';f.day.max=schedule?'':today;
+  button.textContent=schedule?'Programmer le suivi':due?'Confirmer dans TRACE':'Enregistrer le virement';
+  const leg=(x,v)=>{
+   let detail='';
+   if(v&&!schedule){
+    const value=x.savings?savingsLedger(x.a).value:accountEstimate(x.a);
+    const covered=x.savings?f.day.value<=x.a.openingDate:!afterBoundary(f.day.value,bankBalanceBoundary(x.a.id));
+    const next=Number.isFinite(value)?I.exactMoney(value+v):null;
+    detail=covered?'Déjà couvert par le solde de référence':next===null?'Solde à vérifier':'Après · '+nativeMoney(next,x.currency);
+   }
+   return '<div><small>'+esc(x.label)+'</small><b>'+(v?((v>0?'+':'−')+nativeMoney(Math.abs(v),x.currency)):'À confirmer')+'</b><small>'+esc(detail)+'</small></div>';
+  };
+  $('#tr-preview').innerHTML=debit>0?leg(from,-debit)+leg(to,cross&&schedule?null:credit):'';
+ }
+ f.src.onchange=()=>{destinations(f.dest.value);f.credit.value='';preview();};
+ f.dest.onchange=()=>{f.credit.value='';preview();};
+ if(!due)$('#tr-swap').onclick=()=>{
+  const source=f.src.value,cross=values().cross;
+  f.src.value=f.dest.value;destinations(source);
+  if(cross)[f.debit.value,f.credit.value]=[f.credit.value,f.debit.value];
+  preview();
+ };
+ form.oninput=ev=>{if(ev.target!==f.distinct)preview();};
+ form.onchange=ev=>{if(ev.target!==f.distinct)preview();};preview();
+ form.onsubmit=async ev=>{
+  ev.preventDefault();if(pending||!current())return;
+  const {from,to,schedule,debit,credit,date}=values(),savings=from.savings?from:to.savings?to:null;
+  pending=true;button.disabled=true;
+  try{
+   if(!(debit>0)||(!schedule&&!(credit>0)))throw Error('Indique les montants positifs au centime dans chaque devise.');
+   if(!I.calendarDate(date)||(schedule?date<today:date>today))throw Error('Vérifie la date du virement.');
+   if(savings&&date<=savings.a.openingDate)throw Error('Choisis une date après le solde de référence de l’épargne.');
+   if(schedule){
+    const p={id:txDocId(),owner,from:from.key,to:to.key,start:date,amount:debit,currency:from.currency,toCurrency:to.currency,frequency:f.frequency.value};
+    if(plans.some(x=>x.plan.from===p.from&&x.plan.to===p.to&&x.plan.amount===debit&&x.date===date&&x.plan.frequency===p.frequency))
+     throw Error('Cette échéance est déjà programmée.');
+    await changePlans([...(state.household.transferPlans||[]),p]);return;
+   }
+   if(due&&(due.date>today||!traceTransferList().some(x=>x.id===due.id)))throw Error('Échéance déjà traitée.');
+   const duplicate=traceTransferMatch(trace20BalanceTransactions(),from,to,date,debit,credit);
+   if(duplicate&&!f.distinct.checked){
+    dup.hidden=false;throw Error('Montant déjà présent le même jour · '+duplicate.name+'. Vérifie Activité avant de continuer.');
+   }
+   const bank=from.savings?to:from,currency=bank.currency,amount=from.savings?credit:debit;
+   const quote=currency==='CAD'?null:await I.getRate(currency,date);
+   if(!current()||!wrap.isConnected)return;
+   const booking=I.resolveBooking({account:bank.a,bankAmount:amount,date,quote});
+   const item={id:due?.id||txDocId(),date,name:'Virement · '+from.label+' → '+to.label,note:'',merchant:'',
+    ...traceTransferLegs(from,to,debit,credit),status:'confirmed',...booking,categoryId:'',payerId:owner,beneficiary:owner,
+    ...traceSplit(owner,booking.amountCAD),recurring:false,recurrence:{enabled:false,endDate:null,nextDate:null,frequency:null,autoConfirm:false,needsReview:false},
+    counterparty:'',externalAmount:0,externalParticipants:[]};
+   await saveDocument('transactions',item);
+   if(current()){state.transactions.push(item);if(wrap.isConnected)closeSheet();renderAll();}
+  }catch(ex){err.textContent=ex.message;}finally{pending=false;button.disabled=false;}
+ };
+}
+
 // Keep the board's dated observations and targets separate from account journals.
 async function saveWealthBoard(scopeId,update){
  if(!session?.user?.id||!household?.id||scopeId!==scope(wealthScope))throw Error('Vue modifiée. Rouvre le patrimoine.');
@@ -5508,7 +5698,6 @@ let activityReviewAccountFilter='all';
 // Activity history stays complete; only initial DOM work is limited on mobile.
 let activityHistoryVisibleCount=60,activityHistoryQuerySignature='';
 function renderActivity(){
- if($('#traceTransfers'))renderTransferReminder();
  renderCsvUnparsedReviewQueue();
  traceActivityControls();
  const querySignature=JSON.stringify([me,activityMonth,activityAccountFilter,activityFilters]);
@@ -6087,195 +6276,6 @@ function openPortfolioAnalysis(){
  $$('[data-analysis-invest]').forEach(btn=>btn.onclick=()=>openInvestmentAccount(state.investmentAccounts.find(a=>a.id===btn.dataset.analysisInvest)));
 }
 
-// Planned transfers are reminders. Only one confirmed transaction can move both balances.
-const tracePlanLabels={once:'Une seule fois',week:'Chaque semaine',fortnight:'Toutes les deux semaines',month:'Chaque mois'};
-function tracePlanDate(plan,n){
- const [y,m,d]=plan.start.split('-').map(Number);
- if(plan.frequency==='once'&&n)return null;
- const stamp=plan.frequency==='month'?
-  Date.UTC(y,m-1+n,Math.min(d,new Date(Date.UTC(y,m+n,0)).getUTCDate())):
-  Date.UTC(y,m-1,d+n*(plan.frequency==='fortnight'?14:7));
- return new Date(stamp).toISOString().slice(0,10);
-}
-function traceNextPlan(plan,used){
- if(!window.TraceInternational.calendarDate(plan.start)||!Object.hasOwn(tracePlanLabels,plan.frequency))return null;
- for(let n=plan.cursor||0;n<=used.size+(plan.cursor||0);n++){
-  const date=tracePlanDate(plan,n);
-  if(!date)return null;
-  const id=plan.id+'_'+date.replaceAll('-','');
-  if(!used.has(id))return {plan,n,date,id};
- }
- return null;
-}
-function traceTransferList(){
- const used=new Set(state.transactions.map(t=>t.id));
- return (state.household.transferPlans||[]).filter(p=>p.owner===me).map(p=>traceNextPlan(p,used))
-  .filter(Boolean).sort((a,b)=>a.date.localeCompare(b.date));
-}
-function traceTransferAccounts(){
- const I=window.TraceInternational;
- return [...visibleBankAccounts(me).filter(a=>accountType(a)==='checking'&&I.valid(a.currency||'CAD')),
-  ...trackedSavingsAccounts(me).filter(isReadySavingsAccount)].map(a=>{
-   const savings=a.savingsTracking==='linked',currency=I.currency(a);
-   return {a,savings,key:(savings?'s:':'b:')+a.id,currency,label:(savings?a.name:shortAccountLabel(a))+' · '+currency};
-  });
-}
-function traceTransferLegs(from,to,debit,credit){
- if(from.key===to.key||from.savings&&to.savings)throw Error('Choisis deux comptes distincts dont au moins un compte courant.');
- if(!from.savings&&!to.savings)return {accountId:from.a.id,type:'transfer',transferPurpose:null,
-  toAccountId:to.a.id,toBankAmount:credit,toBankCurrency:to.currency};
- const saving=from.savings?from:to;
- return {accountId:(from.savings?to:from).a.id,type:from.savings?'external_refund':'external_transfer',
-  transferPurpose:from.savings?'savings_withdrawal':'savings',investmentAccountId:saving.a.id,
-  investmentAmount:from.savings?debit:credit,investmentCurrency:saving.currency};
-}
-function traceTransferMatch(rows,from,to,date,debit,credit){
- const I=window.TraceInternational;
- return rows.find(t=>{
-  if(t.date!==date||!['confirmed','pending','draft'].includes(t.status))return false;
-  const incoming=['income','refund','external_refund'].includes(t.type);
-  return (!from.savings&&!incoming&&t.accountId===from.a.id&&I.amountOnAccount(t,from.a,'source')===debit)||
-   (!to.savings&&((incoming&&t.accountId===to.a.id&&I.amountOnAccount(t,to.a,'source')===credit)||
-    (t.toAccountId===to.a.id&&I.amountOnAccount(t,to.a,'destination')===credit)));
- });
-}
-function renderTransferReminder(){
- const today=localDateISO(),n=traceTransferList().filter(x=>x.date<=today).length;
- const home=$('#traceDue'),activity=$('#traceTransfers');
- if(home){home.hidden=!n;home.textContent=n+' virement'+(n>1?'s':'')+' à confirmer ›';}
- if(activity)activity.textContent='Virements'+(n?' · '+n:'');
-}
-function openTraceTransfers(focus='',due=null){
- const I=window.TraceInternational,model=state,owner=me,today=localDateISO(),accounts=traceTransferAccounts(),
-  lookup=key=>accounts.find(x=>x.key===key),plans=traceTransferList(),plan=due?.plan;
- const initial=lookup(focus),bank=accounts.find(a=>!a.savings);
- const start=plan?lookup(plan.from):initial&&!initial.savings?initial:bank;
- const target=plan?lookup(plan.to):initial?.savings?initial:accounts.find(a=>a!==start);
- const canEnter=start&&target&&(!plan||(start.currency===plan.currency&&target.currency===plan.toCurrency));
- const opt=x=>'<option value="'+esc(x.key)+'">'+esc(x.label)+'</option>';
- const list=plans.map(({plan:p,date},i)=>{
-  const from=lookup(p.from),to=lookup(p.to),valid=from&&to&&from.currency===p.currency&&to.currency===p.toCurrency;
-  return '<div class="wd-card"><small>'+tracePlanLabels[p.frequency]+' · '+date.split('-').reverse().join('/')+'</small>'+
-   '<b>'+esc(from?.label||'Compte indisponible')+' → '+esc(to?.label||'Compte indisponible')+'</b>'+
-   '<strong class="tr-sum">'+nativeMoney(p.amount,p.currency)+'</strong>'+
-   (!valid?'<small>Compte ou devise modifié. Arrête cette programmation et recrée-la.</small>':'')+
-   '<div class="tr-choices">'+(date<=today&&valid?'<button data-book="'+i+'">Confirmer</button><button data-skip="'+i+'">Passer</button>':'')+
-   '<button data-stop="'+i+'">Arrêter</button></div></div>';
- }).join('');
- openSheet(due?'Confirmer le virement':'Mes virements',
-  '<div class="tr-wrap"><p class="wd-info">Suivi dans TRACE uniquement. Aucun ordre bancaire. Les échéances modifient tes soldes après confirmation, sans effet sur le budget.</p>'+
-  (!due&&list?'<h3>Prochaines échéances</h3><small>Déjà importé ? Passe l’échéance après avoir vérifié le virement dans Activité.</small>'+list:'')+
-  (canEnter?'<form id="tr-entry"><h3>'+(due?'Montants constatés':'Nouveau virement')+'</h3>'+
-   '<label>Depuis<select class="input" name="src" '+(due?'disabled':'')+'>'+accounts.map(opt).join('')+'</select></label>'+
-   (!due?'<button class="linkbtn" type="button" id="tr-swap">⇅ Inverser les comptes</button>':'')+
-   '<label>Vers<select class="input" name="dest" '+(due?'disabled':'')+'></select></label>'+
-   '<div class="tr-fields"><label><span id="tr-debit"></span><input class="input" name="debit" inputmode="decimal" placeholder="0,00" required></label>'+
-   '<label id="tr-other"><span id="tr-credit"></span><input class="input" name="credit" inputmode="decimal" placeholder="0,00"></label></div>'+
-   (!due?'<label>Suivi<select name="frequency" class="input"><option value="now">Déjà effectué</option>'+
-    Object.entries(tracePlanLabels).map(([v,t])=>'<option value="'+v+'">Programmer · '+t.toLowerCase()+'</option>').join('')+'</select></label>':'')+
-   '<label><span id="tr-when">Date du virement</span><input class="input" type="date" name="day" required value="'+(due?.date||today)+'"></label>'+
-   '<div id="tr-preview" class="wd-bank-grid" aria-live="polite"></div>'+
-   '<label hidden id="tr-duplicate"><input type="checkbox" name="distinct"> J’ai vérifié, il s’agit d’un autre mouvement.</label>'+
-   '<p role="alert" class="w201-error" id="tr-error"></p><button class="primary full" id="tr-save"></button></form>':
-   '<p class="empty-note">Il faut un compte courant et un autre compte courant ou une épargne liée avec un solde initial.</p>')+
-  '<p id="tr-message" role="alert"></p><button class="secondary full" id="tr-back">'+(due?'Retour aux virements':'Fermer')+'</button></div>');
- const wrap=$('#sheetBody .tr-wrap'),form=$('#tr-entry'),message=$('#tr-message');
- const current=()=>model===state&&me===owner;
- let pending=false;
- async function changePlans(next){
-  const before=model.household.transferPlans;
-  model.household.transferPlans=next;
-  try{await saveHouseholdSettings();}
-  catch(err){if(before===undefined)delete model.household.transferPlans;else model.household.transferPlans=before;throw err;}
-  if(current()){renderTransferReminder();if(wrap.isConnected)openTraceTransfers(focus);}
- }
- $('#tr-back').onclick=()=>due?openTraceTransfers(focus):closeSheet();
- wrap.querySelectorAll('[data-book]').forEach(b=>b.onclick=()=>openTraceTransfers(focus,plans[b.dataset.book]));
- wrap.querySelectorAll('[data-stop],[data-skip]').forEach(b=>b.onclick=async()=>{
-  const skip=b.hasAttribute('data-skip'),{plan:p,n}=plans[b.dataset.skip??b.dataset.stop];
-  if(pending||!current()||!confirm(skip?'Passer cette échéance sans toucher aux soldes ?':'Arrêter les prochaines échéances ? Les virements confirmés seront conservés.'))return;
-  pending=true;
-  const next=state.household.transferPlans.flatMap(x=>x.id!==p.id||x.owner!==me?[x]:skip&&p.frequency!=='once'?[{...x,cursor:n+1}]:[]);
-  try{await changePlans(next);}catch(err){message.textContent=err.message;}finally{pending=false;}
- });
- if(!canEnter)return;
- const f=form.elements,button=$('#tr-save'),err=$('#tr-error'),dup=$('#tr-duplicate');
- f.src.value=start.key;f.debit.value=plan?.amount||'';
- function destinations(key){
-  const choices=accounts.filter(x=>x.key!==f.src.value&&(!lookup(f.src.value).savings||!x.savings));
-  f.dest.innerHTML=choices.map(opt).join('');
-  if(choices.some(x=>x.key===key))f.dest.value=key;
- }
- destinations(target.key);
- const values=()=>{
-  const from=lookup(f.src.value),to=lookup(f.dest.value),cross=from.currency!==to.currency,
-   schedule=!due&&f.frequency.value!=='now',debit=I.exactMoney(f.debit.value.trim().replace(',','.')),
-   credit=cross?I.exactMoney(f.credit.value.trim().replace(',','.')):debit;
-  return {from,to,cross,schedule,debit,credit,date:f.day.value};
- };
- function preview(){
-  const {from,to,cross,schedule,debit,credit}=values();
-  dup.hidden=true;f.distinct.checked=false;err.textContent='';
-  $('#tr-debit').textContent='Débit ('+from.currency+')';$('#tr-credit').textContent='Crédit ('+to.currency+')';
-  $('#tr-other').hidden=!cross||schedule;f.credit.required=cross&&!schedule;
-  $('#tr-when').textContent=schedule?'Première échéance':'Date du virement';
-  f.day.min=schedule?today:'';f.day.max=schedule?'':today;
-  button.textContent=schedule?'Programmer le suivi':due?'Confirmer dans TRACE':'Enregistrer le virement';
-  const leg=(x,v)=>{
-   let detail='';
-   if(v&&!schedule){
-    const value=x.savings?savingsLedger(x.a).value:accountEstimate(x.a);
-    const covered=x.savings?f.day.value<=x.a.openingDate:!afterBoundary(f.day.value,bankBalanceBoundary(x.a.id));
-    const next=Number.isFinite(value)?I.exactMoney(value+v):null;
-    detail=covered?'Déjà couvert par le solde de référence':next===null?'Solde à vérifier':'Après · '+nativeMoney(next,x.currency);
-   }
-   return '<div><small>'+esc(x.label)+'</small><b>'+(v?((v>0?'+':'−')+nativeMoney(Math.abs(v),x.currency)):'À confirmer')+'</b><small>'+esc(detail)+'</small></div>';
-  };
-  $('#tr-preview').innerHTML=debit>0?leg(from,-debit)+leg(to,cross&&schedule?null:credit):'';
- }
- f.src.onchange=()=>{destinations(f.dest.value);f.credit.value='';preview();};
- f.dest.onchange=()=>{f.credit.value='';preview();};
- if(!due)$('#tr-swap').onclick=()=>{
-  const source=f.src.value,cross=values().cross;
-  f.src.value=f.dest.value;destinations(source);
-  if(cross)[f.debit.value,f.credit.value]=[f.credit.value,f.debit.value];
-  preview();
- };
- form.oninput=ev=>{if(ev.target!==f.distinct)preview();};
- form.onchange=ev=>{if(ev.target!==f.distinct)preview();};preview();
- form.onsubmit=async ev=>{
-  ev.preventDefault();if(pending||!current())return;
-  const {from,to,schedule,debit,credit,date}=values(),savings=from.savings?from:to.savings?to:null;
-  pending=true;button.disabled=true;
-  try{
-   if(!(debit>0)||(!schedule&&!(credit>0)))throw Error('Indique les montants positifs au centime dans chaque devise.');
-   if(!I.calendarDate(date)||(schedule?date<today:date>today))throw Error('Vérifie la date du virement.');
-   if(savings&&date<=savings.a.openingDate)throw Error('Choisis une date après le solde de référence de l’épargne.');
-   if(schedule){
-    const p={id:txDocId(),owner,from:from.key,to:to.key,start:date,amount:debit,currency:from.currency,toCurrency:to.currency,frequency:f.frequency.value};
-    if(plans.some(x=>x.plan.from===p.from&&x.plan.to===p.to&&x.plan.amount===debit&&x.date===date&&x.plan.frequency===p.frequency))
-     throw Error('Cette échéance est déjà programmée.');
-    await changePlans([...(state.household.transferPlans||[]),p]);return;
-   }
-   if(due&&(due.date>today||!traceTransferList().some(x=>x.id===due.id)))throw Error('Échéance déjà traitée.');
-   const duplicate=traceTransferMatch(trace20BalanceTransactions(),from,to,date,debit,credit);
-   if(duplicate&&!f.distinct.checked){
-    dup.hidden=false;throw Error('Montant déjà présent le même jour · '+duplicate.name+'. Vérifie Activité avant de continuer.');
-   }
-   const bank=from.savings?to:from,currency=bank.currency,amount=from.savings?credit:debit;
-   const quote=currency==='CAD'?null:await I.getRate(currency,date);
-   if(!current()||!wrap.isConnected)return;
-   const booking=I.resolveBooking({account:bank.a,bankAmount:amount,date,quote});
-   const item={id:due?.id||txDocId(),date,name:'Virement · '+from.label+' → '+to.label,note:'',merchant:'',
-    ...traceTransferLegs(from,to,debit,credit),status:'confirmed',...booking,categoryId:'',payerId:owner,beneficiary:owner,
-    ...traceSplit(owner,booking.amountCAD),recurring:false,recurrence:{enabled:false,endDate:null,nextDate:null,frequency:null,autoConfirm:false,needsReview:false},
-    counterparty:'',externalAmount:0,externalParticipants:[]};
-   await saveDocument('transactions',item);
-   if(current()){state.transactions.push(item);if(wrap.isConnected)closeSheet();renderAll();}
-  }catch(ex){err.textContent=ex.message;}finally{pending=false;button.disabled=false;}
- };
-}
-
 function renderWealth(){
  const sId=scope(wealthScope),owners=sId==='couple'?['la','partner']:[sId],bk=bank(sId),accounts=state.investmentAccounts.filter(a=>owners.includes(a.owner)&&!a.archived);
  requestInternationalRates(['EUR',...accounts.map(a=>window.TraceInternational.currency(a))]);
@@ -6517,7 +6517,7 @@ window.Trace201Host=Object.freeze({
   return true;
  }
 });
-function renderAll(){renderHome();renderBudget();renderActivity();renderWealth();if(!internationalPreviewMode()&&session?.user?.id&&household)window.TraceReminders?.refresh?.({userId:session.user.id,createdAt:session.user.created_at,owner:me,accounts:state.accounts,days:state.importDays,imports:state.smartImports});}
+function renderAll(){renderTransferReminder();renderHome();renderBudget();renderActivity();renderWealth();if(!internationalPreviewMode()&&session?.user?.id&&household)window.TraceReminders?.refresh?.({userId:session.user.id,createdAt:session.user.created_at,owner:me,accounts:state.accounts,days:state.importDays,imports:state.smartImports});}
 function navigate(p){$$('.page').forEach(x=>x.classList.toggle('active',x.dataset.page===p));$$('[data-nav]').forEach(x=>x.classList.toggle('active',x.dataset.nav===p));location.hash=p==='home'?'':p;window.scrollTo({top:0,behavior:document.body.classList.contains('trace-guide-open')?'auto':'smooth'});}
 function analysis(){analysisScope=homeScope;renderAnalysis();}
 function renderAnalysis(){
