@@ -112,6 +112,56 @@ async function upload(page,name){
   await wait(page);
   assert.equal(await page.evaluate(()=>window.__staged.length),2,'Unbilled authorization must not be staged');
   assert.match(await page.locator('.trace-smart-intro').innerText(),/autorisation/i);
+  await page.tap('#smartDone');
+  await page.addStyleTag({path:path.join(root,'trace-wealth-201.css')});
+  for(const file of ['trace-international-1.0.0.js','trace-import-guide-1.2.1.js']){
+   await page.addScriptTag({path:path.join(root,file)});
+  }
+  await page.evaluate(()=>{
+   document.querySelector('#traceSmartOverlay').classList.add('trace-smart-overlay');
+   window.__staged=[];window.savedQuick=[];
+   Object.assign(window.TraceBankBridge,{
+    currentOwner:()=> 'la',importRecipients:()=>[{id:'la',name:'Moi'},{id:'couple',name:'Nous deux'}],
+    smartDuplicateMatches:d=>d==='copy'?[{status:'recorded'}]:[],
+    inspect:()=>[{status:'missing',accountingIncluded:true}],
+    importCategoryOptions:()=>[{id:'food',name:'Repas'}],suggestImportCategory:()=>'food',
+    async smartApproveDraft(id,v){
+     window.savedQuick.push(v);window.__staged=window.__staged.filter(x=>x.id!==id);return {saved:true};
+    },
+    async smartIgnoreDraft(id){window.__staged=window.__staged.filter(x=>x.id!==id);}
+   });
+  });
+  await upload(page,'quick.png');
+  await page.locator('#tq-cat').waitFor({timeout:4000});
+  assert.equal(await page.inputValue('#tq-cat'),'food');
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);
+  await page.selectOption('#tq-who','couple');
+  await page.tap('#tq-yes');
+  assert.deepEqual(await page.evaluate(()=>savedQuick.map(x=>[x.categoryId,x.amount,x.beneficiary])),[['food',20.98,'couple']]);
+  await page.tap('#tq-end');
+  await page.evaluate(()=>{
+   window.__staged=['later','copy','approve','remove'].map(id=>({id,accountId:'card',date:'2026-11-12',amount:12,name:'Repas test',bankDirection:'out',type:'expense'}));
+   TraceSmartInbox.review('card');
+  });
+  const swipe=async dx=>page.evaluate(dx=>{
+   const el=document.querySelector('.tq-swipe');
+   // Synthetic pointer events do not own a native pointer capture.
+   el.setPointerCapture=()=>{};
+   for(const [type,delta] of [['pointerdown',0],['pointermove',dx],['pointerup',dx]])
+    el.dispatchEvent(new PointerEvent(type,{isPrimary:true,button:0,pointerId:5,pointerType:'touch',clientX:160+delta,clientY:120}));
+  },dx);
+  await swipe(-120);
+  assert.match(await page.innerText('#tq-card'),/Doublon/);
+  await swipe(120);
+  assert.equal(await page.evaluate(()=>savedQuick.length),1);
+  await page.tap('#tq-later');await swipe(120);
+  await page.waitForFunction(()=>window.savedQuick.length===2,null,{timeout:3000});
+  await page.tap('#tq-ignore');
+  assert.equal(await page.evaluate(()=>window.__staged.length),3);
+  await page.tap('#tq-confirm');
+  assert.deepEqual(await page.evaluate(()=>window.__staged.map(x=>x.id)),['later','copy']);
+  assert.equal(await page.evaluate(()=>savedQuick.length),2);
+  console.log('PASS Quick capture: review, category, sharing, postpone, swipe, duplicate lock and exclusion');
   await context.close();
   console.log('PASS Safari iPhone: missing bank balance, past months, failed OCR, manual fallback, retry, unbilled exclusion');
  }finally{if(browser)await browser.close();await new Promise(resolve=>server.close(resolve));}
