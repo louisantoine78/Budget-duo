@@ -11,7 +11,7 @@ function show(title,content){
  const root=node();if(!root)return;
  root.classList.remove('hidden');root.innerHTML='<div class="trace-smart-scrim" data-smart-close></div>'+
  '<section class="trace-smart-sheet" role="dialog" aria-modal="true" aria-labelledby="smartTitle">'+
- '<div class="trace-smart-bar"></div><div class="trace-smart-top"><div><span class="trace-kicker">TRACE · IMPORT INTELLIGENT</span><h2 id="smartTitle">'+esc(title)+'</h2></div>'+
+ '<div class="trace-smart-bar"></div><div class="trace-smart-top"><div><span class="trace-kicker">TRACE · CAPTURES</span><h2 id="smartTitle">'+esc(title)+'</h2></div>'+
  '<button class="trace-smart-close" id="smartClose" type="button" aria-label="Fermer">×</button></div>'+
  '<div class="trace-smart-content" id="smartContent">'+content+'</div></section>';
  $('#smartClose').onclick=()=>{if(!busy)close();};
@@ -125,7 +125,7 @@ function openManualCapture(index){
 }
 async function loadFiles(files){
  if(busy)return;
- const beforeIds=new Set(pending().map(x=>x.id));
+ const beforeIds=new Set(pending().map(x=>x.id)),batchIds=new Set();
  const batchAccount=account,bank=bridge().accounts().find(a=>a.id===batchAccount);
  if(!bank)return;
  busy=true;
@@ -170,6 +170,7 @@ async function loadFiles(files){
    }));
    if(!records.length)throw Error('Aucune opération facturée identifiée. Le texte OCR est insuffisant.');
    const result=await bridge().smartStageRows(batchAccount,file.name,records);
+   for(const id of result.draftIds||[])batchIds.add(id);
    added+=result.added;recovered+=Number(result.recovered)||0;matched+=Number(result.matched)||0;suppressed+=Number(result.suppressed)||0;
    failedCaptures=failedCaptures.filter(x=>!(x.accountId===batchAccount&&x.file===file));
    log.innerHTML+='<p class="trace-smart-log-ok">✓ '+esc(file.name)+' : '+result.added+' nouvelle(s), '+(result.matched||0)+' déjà préparée(s), '+(result.suppressed||0)+' exclue(s) conservée(s)</p>'+
@@ -185,9 +186,9 @@ async function loadFiles(files){
  busy=false;account=batchAccount;
  window.TraceHomeReview?.refresh?.();
  if(!failed&&!failedCaptures.some(x=>x.accountId===account)&&(added||matched||recovered)&&pending().length&&bridge().smartApproveDraft){
-  const fresh=pending().filter(x=>!beforeIds.has(x.id)).map(x=>x.id);
-  return review(account,fresh,fresh.length+' nouvelle(s) · '+(pending().length-fresh.length)+' déjà en attente'+
-   (unbilled?' · '+unbilled+' non facturée(s) exclue(s)':''));
+  const live=pending();
+  const ids=live.filter(x=>batchIds.has(x.id)||!beforeIds.has(x.id)).map(x=>x.id);
+  if(ids.length)return review(account,ids,unbilled?unbilled+' non facturée(s) exclue(s)':'');
  }
  outcome(added+' nouvelle(s) opération(s) pour '+bank.name+' · '+matched+' déjà reconnue(s)'+
   (suppressed?' · '+suppressed+' exclusion(s) respectée(s)':'')+
@@ -607,12 +608,13 @@ function quickReason(d,bank){
   return 'Vérifie la nature et le sens du mouvement';
  return '';
 }
+let reviewTimer;
 function review(accountId,first=[],notice=''){
  if(busy)return;
  const b=bridge(),bank=b.accounts().find(x=>x.id===accountId);
  if(!bank)return;
  account=accountId;
- const initial=pending(),queue=[...new Set([...first,...initial.map(x=>x.id)])],total=queue.length,owner=b.currentOwner();
+ const queue=[...new Set(first.length?first:pending().map(x=>x.id))],total=queue.length,owner=b.currentOwner();
  let saved=0,ignored=0;
  function draw(){
   if(account!==accountId||b.currentOwner()!==owner||!b.accounts().some(x=>x.id===accountId))return close();
@@ -621,16 +623,21 @@ function review(accountId,first=[],notice=''){
   const d=rows.get(queue[0]);
   window.TraceHomeReview?.refresh?.();
   if(!d){
-   show('Bilan de la revue','<div class="tq-card"><small>'+esc(bank.name)+'</small><h3>'+saved+' validée(s) · '+ignored+' écartée(s)</h3>'+
-    '<p>'+(live.length?live.length+' opération(s) encore à vérifier. Les brouillons restent disponibles.':'Aucun brouillon de capture en attente sur ce compte.')+'</p>'+
-    (live.length?'<button class="primary full" id="tq-resume">Reprendre les cartes</button>':'')+
-    '<button class="secondary full" id="tq-end">Terminer</button></div>');
-   $('#tq-resume')?.addEventListener('click',()=>review(accountId));
-   $('#tq-end').onclick=close;return;
+   close();
+   const toast=$('#traceDayNotice');
+   if(toast){
+    const summary=[saved?saved+' validée'+(saved>1?'s':''):'',ignored?ignored+' écartée'+(ignored>1?'s':''):'',
+     live.length?live.length+' en attente':''].filter(Boolean).join(' · ');
+    toast.textContent=summary||'Vérification terminée';
+    toast.classList.add('show');
+    clearTimeout(reviewTimer);reviewTimer=setTimeout(()=>toast.classList.remove('show'),3500);
+   }
+   return;
   }
   const reason=quickReason(d,bank),cats=reason?[]:b.importCategoryOptions('expense'),
    selected=reason?'':b.suggestImportCategory({...d,amountCAD:d.amount}),
    recipients=reason?[]:b.importRecipients().filter(x=>x.id!=='custom'),
+   whoDefault=reason?owner:b.suggestedRecipient?.(bank.id,d.name)||owner,
    amount=d.amount>0?window.TraceInternational.money(d.amount,bank.currency):'À vérifier',
    date=window.TraceInternational.calendarDate(d.date)?dayLabel(d.date):'Date à compléter',
    index=total-queue.length+1;
@@ -642,15 +649,16 @@ function review(accountId,first=[],notice=''){
    '<p>'+esc(date)+' · '+esc(d.bankDirection==='in'?'Crédit':d.bankDirection==='out'?'Débit':typeName(d.type))+'</p>'+
    (d.sourcePreview&&/^data:image\/(?:png|jpeg|webp);base64,/i.test(d.sourcePreview)?'<img alt="Ligne de la capture" src="'+esc(d.sourcePreview)+'">':'')+'</div>'+
    (reason?'<p class="tq-alert">'+esc(reason)+'</p>':
-    '<label>Catégorie de dépense<select class="input" id="tq-cat">'+options(cats,selected,'Choisir une catégorie')+'</select></label>'+
-    '<label>Pour qui ?<select class="input" id="tq-who">'+options(recipients,owner,'')+'</select></label>')+
+    '<label>Catégorie<select class="input" id="tq-cat">'+options(cats,selected,'Choisir une catégorie')+'</select></label>'+
+    '<fieldset class="t26-who"><legend>Pour qui ?</legend><div>'+recipients.map(x=>
+     '<label><input type="radio" name="tq-who" value="'+esc(x.id)+'" '+(x.id===whoDefault?'checked':'')+'><span>'+esc(x.name)+'</span></label>').join('')+'</div></fieldset>')+
    '<p id="tq-feedback" role="status"></p><div class="tq-actions"><button id="tq-later">Plus tard</button>'+
    '<button id="tq-yes">'+(reason?'Vérifier':'Valider')+'</button></div>'+
-   '<small>'+(reason?'Glisse à gauche pour garder cette ligne en attente.':'← Plus tard · Glisse sur le montant · Valider →')+'</small></article>'+
+   '<small>'+(reason?'Glisse à gauche pour garder cette ligne en attente.':'← Plus tard · Glisse le montant · Valider →')+'</small></article>'+
    '<div class="tq-links">'+(reason?'':'<button id="tq-edit">Modifier</button>')+
    '<button id="tq-ignore">Écarter</button><button id="tq-days">Par jour</button></div></div>');
   notice='';
-  const card=$('#tq-card'),yes=$('#tq-yes'),msg=$('#tq-feedback'),cat=$('#tq-cat'),who=$('#tq-who');
+  const card=$('#tq-card'),yes=$('#tq-yes'),msg=$('#tq-feedback'),cat=$('#tq-cat'),who=()=>card.querySelector('[name=tq-who]:checked')?.value;
   const next=()=>{queue.shift();draw();};
   const edit=()=>{
    if(busy)return;
@@ -659,7 +667,7 @@ function review(accountId,first=[],notice=''){
   $('#tq-edit')?.addEventListener('click',edit);
   $('#tq-days').onclick=()=>{if(!busy)outcome('Opérations en attente');};
   $('#tq-later').onclick=()=>{if(!busy)next();};
-  const ready=()=>!reason&&cats.some(c=>c.id===cat.value)&&recipients.some(x=>x.id===who.value);
+  const ready=()=>!reason&&cats.some(c=>c.id===cat.value)&&recipients.some(x=>x.id===who());
   if(cat){cat.onchange=()=>{yes.disabled=!ready();};cat.onchange();}
   const save=async excluding=>{
    if(busy||!card.isConnected)return;
@@ -674,7 +682,7 @@ function review(accountId,first=[],notice=''){
     if(excluding){await b.smartIgnoreDraft(d.id);ignored++;}
     else{
      const result=await b.smartApproveDraft(d.id,{date:d.date,name:d.name,amount:d.amount,type:'expense',
-      categoryId:cat.value,beneficiary:who.value,verified:true,allowPossibleDuplicate:false});
+      categoryId:cat.value,beneficiary:who(),verified:true,allowPossibleDuplicate:false});
      if(!result?.alreadySaved)saved++;
     }
    }catch(error){controls.forEach(x=>x.disabled=false);msg.textContent=error.message;busy=false;return;}

@@ -90,7 +90,8 @@ async function main(){
   const couple=buttons.get('#homeScope .seg')[1];assert.equal(typeof couple.onclick,'function');
   couple.onclick();
   assert.match(element('#homeBalance').textContent,/8[\s\u00a0\u202f]?904/);
-  assert.match(element('#traceIntlHome').innerHTML,/Voir les comptes du foyer/);
+  assert.match(element('#traceIntlHome').innerHTML,/Comptes du foyer/);
+  assert.doesNotMatch(element('#traceIntlHome').innerHTML,/<details/);
   assert.match(element('#traceIntlHome').innerHTML,/Élise/);
  });
  await test('foreign transfers use only visibly fictitious dated rates in the laboratory',async()=>{
