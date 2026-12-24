@@ -12,7 +12,7 @@ function scenario(text){
  const s=clean(text).replace(/[^a-z0-9]+/g,' ').trim();
  if(/\b(?:sun ?life|manuvie|manulife|beneva|canada life|assurance maladie|assurance sante)\b/.test(s))return 'insurance';
  if(/\b(?:remboursement (?:de |des |d )?(?:frais|depenses)|expense reimbursement|frais professionnels|note de frais)\b/.test(s))return 'work';
- if(/\b(?:paiement|payment|reglement|versement)\b.{0,70}\b(?:amex|american express)\b|\b(?:amex|american express)\b.{0,70}\b(?:paiement|payment|reglement)\b/.test(s))return 'otherCard';
+ if(/\b(?:paiement|payment|reglement|versement)\b.{0,70}\b(?:amex|american ?express)\b|\b(?:amex|american ?express)\b.{0,70}\b(?:paiement|payment|reglement)\b/.test(s))return 'otherCard';
  return '';
 }
 function cardPaymentLabel(text){

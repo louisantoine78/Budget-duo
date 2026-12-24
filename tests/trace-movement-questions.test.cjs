@@ -74,7 +74,8 @@ console.log(tests+' question-guide checks passed');
 test('Les remboursements et paiements de carte demandent un choix explicite',()=>{
  for(const [text,dir,example] of [['Dépôt direct / Sun Life','in','pass_through_reimbursement'],
   ['Remboursement de dépenses / Société exemple','in','employer_reimbursement'],
-  ['Paiement / American Express','out','external_card_payment'],['AMEX payment','out','external_card_payment']]){
+  ['Paiement / American Express','out','external_card_payment'],['AMEX payment','out','external_card_payment'],
+  ['Paiement AmericanExpress','out','external_card_payment']]){
   assert.equal(G.safeForQuickApproval('checking','expense',text),false);
   assert.equal(G.suggest('checking','expense',text),'');
   const prompt=Q.promptFor('checking',dir,text);

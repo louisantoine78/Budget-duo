@@ -195,7 +195,8 @@ async function upload(page,name){
    const draft={date:'2026-11-12',type:'unknown',accountId:'bank',bankDirection:'in',amount:12};
    window.__staged=[
     {...draft,id:'claim',name:'Dépôt direct / Sun Life'},
-    {...draft,id:'work',name:'Remboursement de dépenses'},
+    {...draft,id:'work',name:'Remboursement de dépenses',amount:null,suggestedAmount:71.34,
+      sourcePreview:'data:image/jpeg;base64,AA==',raw:'Travail | Décimales non confirmées',needsAmountReview:true},
     {...draft,id:'cardpay',bankDirection:'out',name:'Paiement / American Express'},
     {...draft,id:'price',name:'Boutique test',type:'expense',amount:null,suggestedAmount:81.35,
       sourcePreview:'data:image/jpeg;base64,AA==',raw:'Boutique test | Décimales non confirmées',
@@ -211,8 +212,12 @@ async function upload(page,name){
   await swipe(120);assert.equal(await page.evaluate(()=>savedQuick.length),2);
   await page.tap('#tq-yes');
   assert.equal(await page.evaluate(()=>savedQuick[2].counterparty),'Camille');
+  assert.equal(await page.inputValue('#t27-price'),'71,34');
+  await page.fill('#t27-price','71,38');
+  await page.tap('#tq-yes');
   await page.tap('input[value="employer_reimbursement"]');
   await page.tap('#tq-yes');
+  assert.equal(await page.evaluate(()=>savedQuick[3].amount),71.38);
   await page.tap('input[value="external_card_payment"]');
   await page.tap('#tq-yes');
   assert.deepEqual(await page.evaluate(()=>savedQuick.slice(2).map(x=>x.type)),['pass_through_reimbursement','employer_reimbursement','external_card_payment']);

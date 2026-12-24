@@ -653,10 +653,11 @@ function review(accountId,first=[],notice=''){
   }
   const reason=quickReason(d,bank),prompt=quickQuestion(d,bank,reason),
    preview=/^data:image\/(?:png|jpeg|webp);base64,/.test(d.sourcePreview||''),
-   fixAmount=reason===amountQuestion&&preview&&d.needsAmountReview&&d.bankDirection==='out'&&d.type==='expense'&&
+   fixAmount=reason===amountQuestion&&preview&&d.needsAmountReview&&bank.currency==='CAD'&&
     /Décimales non confirmées|Montant (?:illisible|à confirmer)|Lectures contradictoires/.test(d.raw||'')&&
-    bank.currency==='CAD'&&window.TraceImportGuide.safeForQuickApproval(bank.type,d.type,d.name)&&
-    (!d.suggestedAmount||!quickReason({...d,amount:d.suggestedAmount,needsAmountReview:false,needsReview:false},bank)),
+    (quickQuestion(d,bank,movementQuestion)||d.bankDirection==='out'&&d.type==='expense'&&
+      window.TraceImportGuide.safeForQuickApproval(bank.type,d.type,d.name))&&
+    !b.smartDuplicateMatches(d.id).length,
    cats=reason?[]:b.importCategoryOptions('expense'),
    selected=reason?'':b.suggestImportCategory({...d,amountCAD:d.amount}),
    recipients=reason?[]:b.importRecipients().filter(x=>x.id!=='custom'),
@@ -674,7 +675,7 @@ function review(accountId,first=[],notice=''){
    (preview?'<img alt="Ligne de la capture" src="'+esc(d.sourcePreview)+'">':'')+'</div>'+
    (prompt?questionMarkup(prompt):fixAmount?
     '<label>Montant sur la capture ('+esc(bank.currency)+')<input id="t27-price" type="text" class="input" inputmode="decimal" maxlength="12" value="'+
-    esc(String(d.suggestedAmount||'').replace('.',','))+'"></label><small>Compare avec l’image et corrige si besoin. Tu valideras ensuite la dépense.</small>':
+    esc(String(d.suggestedAmount||'').replace('.',','))+'"></label><small>Compare avec l’image et corrige si besoin. Tu pourras ensuite vérifier l’opération.</small>':
     reason?'<p class="tq-alert">'+esc(reason)+'</p>':
     '<label>Catégorie<select class="input" id="tq-cat">'+options(cats,selected,'Choisir une catégorie')+'</select></label>'+
     '<fieldset class="t26-who"><legend>Pour qui ?</legend><div>'+recipients.map(x=>
@@ -692,7 +693,11 @@ function review(accountId,first=[],notice=''){
    openDay(accountId,d.date||'',d.id,result=>{if(pending().some(x=>x.id===d.id))draw();else{if(result==='ignored')ignored++;else saved++;next();}});
    if(correction){
     const price=node().querySelector('.smart-amount');
-    if(price){price.value=String(correction.amount);price.dispatchEvent(new Event('input',{bubbles:true}));}
+    if(price){
+     price.value=String(correction.amount);price.dispatchEvent(new Event('input',{bubbles:true}));
+     const confirmed=node().querySelector('.smart-amount-confirm');
+     if(confirmed)confirmed.checked=true;
+    }
    }
    if(kind&&typeof kind==='string'){
     const select=node().querySelector('.smart-type');
@@ -751,7 +756,7 @@ function review(accountId,first=[],notice=''){
     }
     const value=Number(raw);
     const warning=quickReason({...source,amount:value,needsAmountReview:false,needsReview:false},bank);
-    if(warning){msg.textContent=warning+' · Ouvre Modifier pour vérifier.';return;}
+    if(warning&&!quickQuestion(source,bank,warning)){msg.textContent=warning+' · Ouvre Modifier pour vérifier.';return;}
     correction={snapshot:JSON.stringify(source),amount:value};draw();return;
    }
    if(prompt&&chosen()&&!direct.has(answer()))return edit(answer());
@@ -815,7 +820,7 @@ function openDay(accountId,date,focusId='',resume=null){
    '<button class="primary full" id="smartFinishDay" type="button"'+(canFinish?'':' disabled')+'>Valider la journée</button>'+
    (canFinish?'':'<p class="trace-smart-waiting">'+(drafts.length?drafts.length+' opération(s) à confirmer. ':'')+
     (unknown?unknown+' date(s) encore à identifier. ':'')+
-    (info?.unresolved?'Lignes OCR à revérifier.':'')+'</p>')+
+    (info?.unresolved?'Lignes à relire sur la capture.':'')+'</p>')+
    '<div id="smartFinishMessage" class="trace-smart-feedback" role="status"></div></div>':'')+
   (known&&!focusId&&drafts.length?'<div class="trace-smart-reset-zone"><button class="trace-smart-reset-trigger" type="button" id="smartResetDay">Recommencer l’import de cette journée</button>'+
     '<div id="smartResetPrompt" hidden><strong>Remettre '+drafts.length+' brouillon(s) de côté ?</strong>'+
@@ -969,7 +974,10 @@ function openDay(accountId,date,focusId='',resume=null){
    ['.smart-amount','.smart-name','.smart-date'].forEach(selector=>{
     el.querySelector(selector)?.addEventListener('input',()=>{
      resetForeignReview();
-     if(selector==='.smart-name')synchronizeRow(el);
+     if(selector==='.smart-amount'){
+      const checked=el.querySelector('.smart-amount-confirm');
+      if(checked)checked.checked=false;
+     }
      updateDuplicateReview(el);
      if(selector==='.smart-amount'||selector==='.smart-date'||selector==='.smart-name')synchronizeRow(el);
     });

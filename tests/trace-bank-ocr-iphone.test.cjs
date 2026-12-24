@@ -208,3 +208,10 @@ test('Deux montants distincts et les remises en pourcentage ne forment pas un pr
  items[3][0]='%';
  assert.equal(D.screenshotLayoutCandidates(tsv(items),1179,1230,'2026-11-10')[0].columnRaw,'');
 });
+test('La lettre S et le chevron après le prix ne confirment pas les centimes',()=>{
+ const reading=D.priceEvidence('+5348S >');
+ assert.equal(reading.amount,53.48);
+ assert.equal(reading.explicit,false);
+ assert.equal(D.reconcilePriceReadings([{text:'+5348S >'},{text:'+5348$'}],'+5348S').review,true);
+ assert.equal(D.reconcilePriceReadings([{text:'+53,48$ >'}],'+5348S').review,false);
+});
