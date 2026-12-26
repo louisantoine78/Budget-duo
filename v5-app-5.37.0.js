@@ -502,8 +502,8 @@ function budgetShareFields(item,scopeValue,amount){
  const share=defaultBudgetAllocation(item,amount);
  return '<div class="trace-budget-share'+(scopeValue==='couple'?'':' hidden')+'" id="budgetShareFields">'+
   '<div class="b28-head"><strong>Répartition</strong><button type="button" id="budgetHalf">50 / 50</button></div>'+
-  '<div class="trace-budget-share-grid"><label>Ma part ($)<input class="input" type="text" inputmode="decimal" id="budgetMineAmount" value="'+share[me].toFixed(2)+'"></label>'+
-  '<label>Part de '+esc(shortMemberName(partner))+' ($)<input class="input" type="text" inputmode="decimal" id="budgetPartnerAmount" value="'+share[partner].toFixed(2)+'"></label></div>'+
+  '<div class="trace-budget-share-grid"><label>Ma part ($)<input class="input" type="text" inputmode="decimal" id="budgetMineAmount" value="'+share[me].toFixed(2).replace('.',',')+'"></label>'+
+  '<label>Part de '+esc(shortMemberName(partner))+' ($)<input class="input" type="text" inputmode="decimal" id="budgetPartnerAmount" value="'+share[partner].toFixed(2).replace('.',',')+'"></label></div>'+
   '<div class="trace-budget-share-total" id="budgetSharePreview" aria-live="polite"></div></div>';
 }
 function bindBudgetShareFields(item,amount){
@@ -522,6 +522,7 @@ function bindBudgetShareFields(item,amount){
   const fromPartner=active==='partner';
   const share=budgetCents(fromPartner?other.value:mine.value);
   if(share===null||share>total){
+   (fromPartner?mine:other).value='';
    preview.textContent='Chaque part doit être comprise entre 0 $ et le total.';
    return;
   }
