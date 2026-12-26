@@ -234,7 +234,97 @@ async function upload(page,name){
   assert.equal(await page.evaluate(()=>savedQuick[5].amountChecked),true);
   console.log('PASS Guided reimbursements, payment outside TRACE and inline decimal correction');
   console.log('PASS Quick capture: review, category, sharing, postpone, swipe, duplicate lock and exclusion');
+  await budgetQA(await context.newPage(),app);
   await context.close();
   console.log('PASS Safari iPhone: missing bank balance, past months, failed OCR, manual fallback, retry, unbilled exclusion');
  }finally{if(browser)await browser.close();await new Promise(resolve=>server.close(resolve));}
 })().catch(err=>{console.error(err);process.exitCode=1;});
+async function budgetQA(page,app){
+ page.setDefaultTimeout(6000);
+ page.on('pageerror',err=>console.log('Budget page error',err.message));
+ await page.route('**/*',r=>r.abort());
+ const extract=(start,end)=>{
+  const a=app.indexOf(start),b=app.indexOf(end,a+1);
+  assert.ok(a>=0&&b>a,start);
+  return app.slice(a,b);
+ };
+ const index=fs.readFileSync(path.join(root,'index.html'),'utf8');
+ const budget=index.slice(index.indexOf('<section class="page" data-page="budget">'),index.indexOf('<section class="page" data-page="activity">'));
+ const sheet=index.slice(index.indexOf('<div id="sheetBackdrop"'),index.indexOf('<div id="traceEmailVerified"'));
+ await page.setContent('<!doctype html><html lang="fr"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body>'+budget+sheet+'</body></html>');
+ for(const file of ['v5-5.31.17.css','trace-premium-panels-5.37.0.css','trace-premium-system-5.37.0.css','trace-wealth-201.css']){
+  await page.addStyleTag({path:path.join(root,file)});
+ }
+ await page.addScriptTag({path:path.join(root,'trace-premium-panels-5.37.0.js')});
+ await page.addScriptTag({content:`(()=>{
+  ${extract('const $=s=>document.querySelector','const initialBudgetMonth=')}
+  let me='la',partner='partner',budgetMonth='2026-01',budgetScope='mine';
+  const household={id:'demo'},state={household:{},transactions:[],categories:[{id:'subscriptions',name:'Abonnements',type:'expense',budgetKind:'fixed'}],budgets:[]};
+  const uiIcon=()=>'',shortMemberName=id=>id==='la'?'Alex':'Sam',traceWritesBlocked=false;
+  const renderHome=()=>{},updateSegments=()=>{},manageCategories=()=>{},insightYear=()=>[],insightYearTopCategory=()=>null;
+  window.TraceInsights={renderCategories(){},renderAnnual(){}};
+  window.testBudget={state,log:[],switchPerson(){me='partner';partner='la';},showTogether(){budgetScope='couple';renderBudget();},openBudgetAdd,openBudgetEdit,summary};
+  async function saveDocument(key,item){
+   if(key==='budgets'&&window.testBudget.fail){window.testBudget.fail=false;throw Error('fixture');}
+   window.testBudget.log.push([key,JSON.parse(JSON.stringify(item))]);
+  }
+  ${extract('function cat(id)','function showGate')}
+  ${extract('function openSheet(t,h)','/* Solde à l')}
+  ${extract('function txs(m,s','function months6')}
+  ${extract('function categoryKind(c)','function manageCategories')}
+  ${extract('function setBudgetMonth(next)','/* Account defaults')}
+  ${extract('function budgetCategoriesFor(kind)','async function copyPreviousBudget')}
+  document.querySelector('[data-page=budget]').classList.add('active');
+  renderBudget();
+ })();`});
+ const add=()=>page.locator('[data-budget-add="fixed"]').first().tap();
+ const tap=s=>page.tap(s);
+ await add();
+ await page.fill('#budgetAddAmount','11,99');
+ await tap('#budgetNewCategory');
+ await page.fill('#budgetNewName','Musique');
+ assert.equal(await page.inputValue('#budgetAddAmount'),'11,99');
+ await tap('#saveBudgetAdd');
+ assert.equal(await page.evaluate(()=>testBudget.state.budgets[0].month),'2026-01');
+ assert.equal(await page.evaluate(()=>testBudget.state.budgets[0].scope),'la');
+ await add();
+ await page.selectOption('#budgetAddCategory','subscriptions');
+ await tap('#budgetNewCategory');
+ await page.fill('#budgetNewName','Cinéma');
+ await tap('label:has(#budgetJoint) span');
+ await page.fill('#budgetAddAmount','19,99');
+ assert.equal(await page.inputValue('#budgetMineAmount'),'10,00');
+ assert.equal(await page.inputValue('#budgetPartnerAmount'),'9,99');
+ await page.fill('#budgetMineAmount','7,50');
+ assert.equal(await page.inputValue('#budgetPartnerAmount'),'12,49');
+ assert.ok(await page.evaluate(()=>document.querySelector('#sheetBody').scrollWidth<=innerWidth+1));
+ if(process.env.CI){
+  const shot=await page.screenshot({type:'jpeg',quality:60,scale:'css'});
+  console.log('BUDGET_VIEW '+shot.toString('base64'));
+ }
+ await page.evaluate(()=>testBudget.fail=true);
+ await tap('#saveBudgetAdd');
+ assert.match(await page.innerText('#traceBudgetShareError'),/Catégorie créée/);
+ await tap('#saveBudgetAdd');
+ assert.deepEqual(await page.evaluate(()=>testBudget.log.map(x=>x[0])),['categories','budgets','categories','budgets']);
+ assert.deepEqual(await page.evaluate(()=>['la','partner','couple'].map(x=>Math.round(testBudget.summary('2026-01',x).eb*100))),[1949,1249,3198]);
+ await add();await tap('#budgetNewCategory');
+ await page.fill('#budgetNewName','  MUSIQUE  ');await page.fill('#budgetAddAmount','99');
+ await tap('#saveBudgetAdd');await tap('#saveBudgetAdd');
+ assert.match(await page.innerText('#traceBudgetShareError'),/existe déjà/);
+ assert.equal(await page.evaluate(()=>testBudget.log.length),4);
+ await tap('#cancelBudgetAdd');
+ await page.evaluate(()=>{testBudget.switchPerson();testBudget.openBudgetEdit(testBudget.state.budgets[1].id);});
+ assert.equal(await page.inputValue('#budgetMineAmount'),'12,49');
+ await page.fill('#budgetPartnerAmount','4,00');await tap('#saveBudgetEdit');
+ assert.deepEqual(await page.evaluate(()=>testBudget.state.budgets[1].shareAmounts),{la:4,partner:15.99});
+ await page.evaluate(()=>{testBudget.showTogether();testBudget.openBudgetAdd('income');});
+ assert.ok(await page.isVisible('#budgetNewName'));
+ await page.fill('#budgetNewName','Prime test');
+ await page.fill('#budgetAddAmount','12,21');
+ assert.equal(await page.inputValue('#budgetMineAmount'),'6,11');
+ await tap('#saveBudgetAdd');
+ assert.equal(await page.evaluate(()=>testBudget.state.categories.at(-1).type),'income');
+ assert.equal(await page.evaluate(()=>testBudget.state.transactions.length),0);
+ console.log('PASS Budget: January, new categories, cents, both members, duplicate guard and retry');
+}

@@ -1289,3 +1289,24 @@
  .trace-plain-choice small{font-size:10px}
  .trace-smart-draft .trace-smart-grid{grid-template-columns:1fr!important}
 }
+
+/* Budget: create a category without leaving the monthly form. */
+#sheetBody .trace-budget-category-block [hidden]{display:none!important}
+#sheetBody .b28-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0 6px;min-width:0}
+#sheetBody .b28-head strong{font-size:13px;color:#385b4a}
+#sheetBody .b28-head button{background:none;border:0;color:#176148;font-size:13px;font-weight:650;padding:0;min-height:44px}
+#sheetBody .b28-head button:focus-visible,#sheetBody .b28-scope input:focus-visible+span{outline:2px solid #237557;outline-offset:1px}
+#sheetBody .trace-budget-category-block{margin-top:-9px}
+#sheetBody #budgetCategoryHint{font-size:12px;color:#516a5b;line-height:1.35}
+#sheetBody #budgetNewName,#sheetBody #budgetAddCategory{box-sizing:border-box;min-width:0;width:100%;font-size:16px;min-height:48px;border:1px solid #dce5de;border-radius:12px;background-color:#fafcf9;padding-left:12px}
+#sheetBody .b28-scope{border:none;margin:0;min-width:0;padding:0}
+#sheetBody .b28-scope legend{padding:0 0 7px;font-size:12px;font-weight:650;color:#526c5d}
+#sheetBody .b28-scope>div{background:#eef3ee;display:flex;gap:3px;padding:3px;border-radius:14px}
+#sheetBody .b28-scope label{position:relative;flex:1;min-width:0;cursor:pointer;display:flex;margin:0}
+#sheetBody .b28-scope input{opacity:0;position:absolute;left:50%;top:50%;width:1px;height:1px}
+#sheetBody .b28-scope span{color:#486256;width:100%;display:flex;justify-content:center;align-items:center;text-align:center;font-size:14px;font-weight:600;line-height:1.2;min-height:44px;border-radius:11px}
+#sheetBody .b28-scope input:checked+span{background:white;color:#134e39;box-shadow:0 1px 4px #12382119}
+#sheetBody #budgetShareFields{padding:4px 12px 10px}
+#sheetBody #budgetShareFields .trace-budget-share-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+#sheetBody #budgetShareFields input{font-size:16px;min-height:44px;padding:8px;width:100%}
+#sheetBody #budgetSharePreview{font-size:12px;line-height:1.35;text-align:center}
