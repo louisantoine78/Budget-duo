@@ -62,6 +62,27 @@ const ctx={
   renderWealth(el){el.innerHTML='wealth rendered';}
  }}
 };
+ctx.budgetMoney=compile('budgetMoney','\nfunction budgetCents(',{});
+const cents=compile('budgetCents','\nfunction budgetShareFields(',{});
+const normalizeCategory=compile('budgetNameKey','\nfunction budgetScopeChoices(',{});
+test('monthly entries keep cents and reject fractional cents',()=>{
+ assert.equal(cents('19,99'),1999);
+ assert.equal(cents('19.99'),1999);
+ for(const x of ['1,001','-1','1e2','', '12 34'])assert.equal(cents(x),null);
+ assert.match(ctx.budgetMoney(19.99),/19,99/);
+ assert.equal(normalizeCategory('  VIDÉO   maison '),normalizeCategory('video maison'));
+});
+test('the two shares always add up to the subscription amount',()=>{
+ const read=compile('budgetAmt','\nfunction budgetAllocation(',{state});
+ for(const me of ['la','partner']){
+  const allocate=compile('budgetAllocation','\nfunction defaultBudgetAllocation(',{me});
+  const row={scope:'couple',amount:17.99,shareAmounts:allocate(17.99,6.55)};
+  assert.equal(read(row,me),6.55);
+  assert.equal(read(row,me==='la'?'partner':'la'),11.44);
+  assert.equal(read(row,'couple'),17.99);
+  assert.equal(read({...row,scope:me},me==='la'?'partner':'la'),0);
+ }
+});
 const renderBudget=compile('renderBudget','\n/* Account defaults:',ctx);
 test('all three empty Budget groups provide an accessible real creation action',()=>{
  renderBudget();

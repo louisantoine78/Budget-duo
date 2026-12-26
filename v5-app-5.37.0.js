@@ -1,4 +1,4 @@
-(()=>{'use strict';window.__TRACE_BUILD__='5.37.27';window.__TRACE_PUBLIC_RELEASE__='2.0.2';
+(()=>{'use strict';window.__TRACE_BUILD__='5.37.28';window.__TRACE_PUBLIC_RELEASE__='2.0.2';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const now=new Date(),CM=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`;
 const money=v=>new Intl.NumberFormat('fr-CA',{style:'currency',currency:'CAD',maximumFractionDigits:0}).format(Number(v||0));
@@ -488,54 +488,57 @@ function defaultBudgetAllocation(item,total){
  const mine=Math.round(t*Number(split[me]??50))/100;
  return budgetAllocation(t,Math.min(t,Math.max(0,mine)));
 }
-function budgetShareFields(item,scopeValue,amount){
- const isShared=scopeValue==='couple',share=defaultBudgetAllocation(item,amount);
- return '<div class="trace-budget-share'+(isShared?'':' hidden')+'" id="budgetShareFields">'+
-  '<div class="trace-budget-share-heading"><strong>Répartir le montant</strong><small>Les deux parts doivent former le total prévu.</small></div>'+
-  '<div class="trace-budget-share-grid"><label>Ma part ($)<input class="input" type="number" inputmode="decimal" min="0" step=".01" id="budgetMineAmount" value="'+share[me].toFixed(2)+'"></label>'+
-  '<label>Part de '+esc(shortMemberName(partner))+' ($)<input class="input" type="number" inputmode="decimal" min="0" step=".01" id="budgetPartnerAmount" value="'+share[partner].toFixed(2)+'"></label></div>'+
-  '<div class="trace-budget-share-total" id="budgetSharePreview">Couple : '+money(amount)+' · Moi : '+money(share[me])+' · '+esc(shortMemberName(partner))+' : '+money(share[partner])+'</div></div>';
+function budgetMoney(value){
+ const cents=Math.round(Number(value||0)*100);
+ return new Intl.NumberFormat('fr-CA',{style:'currency',currency:'CAD',minimumFractionDigits:cents%100?2:0,maximumFractionDigits:2}).format(cents/100);
 }
-function bindBudgetShareFields(scopeSelector,amountSelector){
- const mode=$(scopeSelector),amount=$(amountSelector),mine=$('#budgetMineAmount'),other=$('#budgetPartnerAmount'),
-       group=$('#budgetShareFields'),preview=$('#budgetSharePreview');
- let active='mine';
- const cents=value=>Math.round(Number(value)*100);
- function sync(from='mine'){
-  group.classList.toggle('hidden',mode.value!=='couple');
-  const total=cents(amount.value||0),input=from==='partner'?other:mine,value=cents(input.value||0);
-  if(!Number.isSafeInteger(total)||total<0||!Number.isSafeInteger(value)||value<0||value>total){
-   preview.textContent='Vérifie la répartition : chaque part doit être comprise entre 0 $ et le total.';
+function budgetCents(value){
+ const raw=String(value??'').trim().replace(',','.');
+ if(!/^\d{1,10}(?:\.\d{1,2})?$/.test(raw))return null;
+ const cents=Math.round(Number(raw)*100);
+ return cents<=1e11?cents:null;
+}
+function budgetShareFields(item,scopeValue,amount){
+ const share=defaultBudgetAllocation(item,amount);
+ return '<div class="trace-budget-share'+(scopeValue==='couple'?'':' hidden')+'" id="budgetShareFields">'+
+  '<div class="b28-head"><strong>Répartition</strong><button type="button" id="budgetHalf">50 / 50</button></div>'+
+  '<div class="trace-budget-share-grid"><label>Ma part ($)<input class="input" type="text" inputmode="decimal" id="budgetMineAmount" value="'+share[me].toFixed(2).replace('.',',')+'"></label>'+
+  '<label>Part de '+esc(shortMemberName(partner))+' ($)<input class="input" type="text" inputmode="decimal" id="budgetPartnerAmount" value="'+share[partner].toFixed(2).replace('.',',')+'"></label></div>'+
+  '<div class="trace-budget-share-total" id="budgetSharePreview" aria-live="polite"></div></div>';
+}
+function bindBudgetShareFields(item,amount){
+ const mode=()=>$('#budgetJoint').checked?'couple':me,group=$('#budgetShareFields'),
+  mine=$('#budgetMineAmount'),other=$('#budgetPartnerAmount'),preview=$('#budgetSharePreview');
+ let active=item?.scope==='couple'?'mine':'auto';
+ const format=cents=>(cents/100).toFixed(2).replace('.',',');
+ function sync(){
+  group.classList.toggle('hidden',mode()!=='couple');
+  const total=budgetCents(amount.value||'0');
+  if(total===null){preview.textContent='Vérifie le montant prévu.';return;}
+  if(active==='auto'||active==='half'){
+   const pct=active==='half'?50:Number(state.household.defaultSplit?.[me]??50);
+   mine.value=format(Math.round(total*pct/100));
+  }
+  const fromPartner=active==='partner';
+  const share=budgetCents(fromPartner?other.value:mine.value);
+  if(share===null||share>total){
+   (fromPartner?mine:other).value='';
+   preview.textContent='Chaque part doit être comprise entre 0 $ et le total.';
    return;
   }
-  // Never replace the value being typed: preserve the iPhone numeric keyboard cursor.
-  if(from==='partner')mine.value=((total-value)/100).toFixed(2);
-  else other.value=((total-value)/100).toFixed(2);
-  preview.textContent='Couple : '+money(total/100)+' · Moi : '+money(Number(mine.value))+
-   ' · '+shortMemberName(partner)+' : '+money(Number(other.value));
+  (fromPartner?mine:other).value=format(total-share);
+  preview.textContent='Total à deux · '+budgetMoney(total/100);
  }
- function setHalf(){
-  const total=cents(amount.value||0);
-  if(!Number.isSafeInteger(total)||total<0)return;
-  mine.value=(Math.round(total/2)/100).toFixed(2);sync('mine');
- }
- mode.addEventListener('change',()=>{
-  if(mode.value==='couple'&&!group.dataset.visited){setHalf();group.dataset.visited='yes';}
-  sync(active);
- });
- amount.addEventListener('input',()=>sync(active));
- mine.addEventListener('input',()=>{active='mine';sync('mine');});
- other.addEventListener('input',()=>{active='partner';sync('partner');});
- mine.addEventListener('change',()=>{if(mine.value!==''&&Number.isFinite(Number(mine.value)))mine.value=Number(mine.value).toFixed(2);sync('mine');});
- other.addEventListener('change',()=>{if(other.value!==''&&Number.isFinite(Number(other.value)))other.value=Number(other.value).toFixed(2);sync('partner');});
+ for(const el of [$('#budgetSolo'),$('#budgetJoint'),amount])el.addEventListener('input',sync);
+ mine.oninput=()=>{active='mine';sync();};
+ other.oninput=()=>{active='partner';sync();};
+ $('#budgetHalf').onclick=()=>{active='half';sync();};
  sync();
  return ()=>{
-  if(mode.value!=='couple')return null;
-  const total=Number(amount.value),my=Number(mine.value),partnerPart=Number(other.value);
-  const split=budgetAllocation(total,my);
-  if(!Number.isFinite(partnerPart)||Math.abs(split.partner-partnerPart)>.009)
-   throw Error('La somme des parts doit correspondre au montant total.');
-  return split;
+  if(mode()!=='couple')return null;
+  const total=budgetCents(amount.value),my=budgetCents(mine.value),their=budgetCents(other.value);
+  if(my===null||their===null||my+their!==total)throw Error('Vérifie que les deux parts correspondent au montant prévu.');
+  return budgetAllocation(total/100,my/100);
  };
 }
 /* Solde à l'ouverture du jour: >= date. Solde à la fermeture du jour: > date. */
@@ -1912,14 +1915,14 @@ function renderBudget(){
   const monthHref=m=>{const u=new URL(location.href);u.searchParams.set('month',m);u.searchParams.set('fresh',Date.now().toString());u.hash='budget';return u.toString();};
   if(prevLink)prevLink.href=monthHref(prev);if(nextLink)nextLink.href=monthHref(next);
   const copyLabel=$('#budgetCopyPrevious span');if(copyLabel)copyLabel.textContent='Reprendre '+shortMonth(prev)+(prev.slice(0,4)!==month.slice(0,4)?' '+prev.slice(0,4):'');
-  $('#budgetHeroTotal').textContent=money(s.eb);
+  $('#budgetHeroTotal').textContent=budgetMoney(s.eb);
   if($('#tr-month')){
    const remaining=Math.round((s.eb-s.expense)*100)/100;
-   $('#tr-month').innerHTML='<div><small>Dépensé</small><b>'+money(s.expense)+'</b></div><div><small>'+
+   $('#tr-month').innerHTML='<div><small>Dépensé</small><b>'+budgetMoney(s.expense)+'</b></div><div><small>'+
     (!s.eb?'Budget':remaining<0?'Dépassement':'Reste à dépenser')+'</small><b>'+
-    (s.eb?money(Math.abs(remaining)):'À définir')+'</b></div>';
+    (s.eb?budgetMoney(Math.abs(remaining)):'À définir')+'</b></div>';
   }
-  $('#budgetHeroSub').textContent=money(Math.max(0,s.ib-s.eb))+' de marge prévue · '+money(s.ib)+' de revenus';
+  $('#budgetHeroSub').textContent=budgetMoney(Math.max(0,s.ib-s.eb))+' de marge prévue · '+budgetMoney(s.ib)+' de revenus';
   const rows=state.budgets.filter(b=>b.month===month&&budgetAmt(b,sId)>0);
   const sectionDefs=[
     ['Revenus','income',b=>cat(b.categoryId).type==='income'],
@@ -1944,7 +1947,7 @@ function renderBudget(){
   const budgetContext=month+'|'+budgetScope;
   const previouslyOpen=list.dataset.traceBudgetContext===budgetContext?
    new Set($$('#budgetSections details[data-budget-extra][open]').map(node=>node.dataset.budgetExtra)):new Set();
-  $('#budgetSections').innerHTML='<div class="trace-budget-toolbar"><button class="linkbtn" type="button" id="manageBudgetCategories">Gérer les catégories</button></div>'+sectionDefs.map(([t,kind,f])=>'<div class="section-head"><h2>'+t+'</h2><button class="linkbtn budget-add-link" type="button" data-budget-add="'+kind+'">+ Ajouter</button></div><article class="card budget-section">'+(rows.filter(f).length?rows.filter(f).map(b=>'<button class="budget-card budget-edit-row" type="button" data-budget-edit="'+esc(b.id)+'"><span class="bicon">'+esc(cat(b.categoryId).icon||'•')+'</span><span class="bmain"><strong>'+esc(cat(b.categoryId).name)+'</strong><small>'+(b.scope==='couple'?(sId==='couple'?'Commun · réparti entre vous deux':'Ma part sur '+money(b.amount)+' au total'):'Personnel')+'</small></span><span class="bvalue"><strong>'+money(budgetAmt(b,sId))+'</strong></span></button>').join(''):emptyBudget(kind))+'</article>').join('');
+  $('#budgetSections').innerHTML='<div class="trace-budget-toolbar"><button class="linkbtn" type="button" id="manageBudgetCategories">Gérer les catégories</button></div>'+sectionDefs.map(([t,kind,f])=>'<div class="section-head"><h2>'+t+'</h2><button class="linkbtn budget-add-link" type="button" data-budget-add="'+kind+'">+ Ajouter</button></div><article class="card budget-section">'+(rows.filter(f).length?rows.filter(f).map(b=>'<button class="budget-card budget-edit-row" type="button" data-budget-edit="'+esc(b.id)+'"><span class="bicon">'+esc(cat(b.categoryId).icon||'•')+'</span><span class="bmain"><strong>'+esc(cat(b.categoryId).name)+'</strong><small>'+(b.scope==='couple'?(sId==='couple'?'Commun · réparti entre vous deux':'Ma part sur '+budgetMoney(b.amount)+' au total'):(b.scope===me?'Moi uniquement':esc(shortMemberName(b.scope))))+'</small></span><span class="bvalue"><strong>'+budgetMoney(budgetAmt(b,sId))+'</strong></span></button>').join(''):emptyBudget(kind))+'</article>').join('');
   list.dataset.traceBudgetContext=budgetContext;
   const families=['income','fixed','variable'];
   $$('#budgetSections .budget-section').forEach((card,index)=>{
@@ -1958,7 +1961,7 @@ function renderBudget(){
     const caption=document.createElement('div');caption.className='trace-budget-family-title';
     title.replaceWith(caption);caption.append(title);
     const small=document.createElement('small');small.textContent=count+' poste'+(count>1?'s':'');caption.append(small);
-    const value=document.createElement('strong');value.className='trace-budget-family-total';value.textContent=money(total);
+    const value=document.createElement('strong');value.className='trace-budget-family-total';value.textContent=budgetMoney(total);
     heading.insertBefore(value,heading.querySelector('.budget-add-link'));
     card.classList.add('trace-budget-family');card.dataset.budgetFamily=kind;
     const entries=[...card.querySelectorAll(':scope > .budget-card')];
@@ -2857,7 +2860,7 @@ function editCategory(current){
  $('#catSave').onclick=async()=>{
   const name=$('#catName').value.trim(),type=$('#catType').value,kind=type==='income'?'income':$('#catKind').value;
   if(!name){$('#traceFeedback').textContent='Le nom est obligatoire.';return;}
-  if(state.categories.some(c=>c.id!==original.id&&!c.archived&&c.type===type&&c.name.toLowerCase()===name.toLowerCase())){$('#traceFeedback').textContent='Catégorie déjà existante.';return;}
+  if(state.categories.some(c=>c.id!==original.id&&!c.archived&&c.type===type&&budgetNameKey(c.name)===budgetNameKey(name))){$('#traceFeedback').textContent='Catégorie déjà existante.';return;}
   if(used&&type!==original.type){$('#traceFeedback').textContent='Une catégorie utilisée ne peut pas changer de type.';return;}
   const next={...original,name,type,budgetKind:kind,group:kind,archived:false};
   $('#catSave').disabled=true;
@@ -4071,92 +4074,75 @@ function budgetCategoriesFor(kind){
   return expenses.filter(c=>categoryKind(c)!=='fixed');
 }
 function budgetKindLabel(kind){return kind==='income'?'Revenu':kind==='fixed'?'Dépense fixe':'Dépense variable';}
+function budgetNameKey(name){
+ return String(name||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().replace(/\s+/g,' ').toLowerCase();
+}
 function budgetScopeChoices(value){
- return '<div class="trace-budget-scope-block"><label class="label2" for="budgetAllocationScope">Répartition</label>'+
-  '<select class="input" id="budgetAllocationScope">'+
-  '<option value="'+esc(me)+'"'+(value===me?' selected':'')+'>Moi uniquement (100 %)</option>'+
-  '<option value="couple"'+(value==='couple'?' selected':'')+'>Nous deux · répartir le total</option></select></div>';
+ return '<fieldset class="b28-scope"><legend>Pour qui ?</legend><div>'+
+  '<label><input type="radio" id="budgetSolo" name="budgetAllocationScope" value="'+esc(me)+'"'+(value===me?' checked':'')+'><span>Moi uniquement</span></label>'+
+  '<label><input type="radio" id="budgetJoint" name="budgetAllocationScope" value="couple"'+(value==='couple'?' checked':'')+'><span>Nous deux</span></label></div></fieldset>';
 }
 function budgetAmountField(id,amount){
  return '<div class="trace-budget-amount-stage"><label class="label2" for="'+id+'">Montant prévu</label>'+
-  '<div class="budget-amount-field"><input class="input" id="'+id+'" type="number" inputmode="decimal" min="0" step=".01" value="'+
-  (Number.isFinite(Number(amount))?Number(amount):0)+'" placeholder="0,00"><span aria-hidden="true">CAD</span></div></div>';
+  '<div class="budget-amount-field"><input class="input" id="'+id+'" type="text" inputmode="decimal" maxlength="13" value="'+
+  esc(String(amount??'').replace('.',','))+'" placeholder="0,00"><span aria-hidden="true">CAD</span></div></div>';
 }
-function openBudgetAdd(kind='variable'){
- const cats=budgetCategoriesFor(kind);
- const initialScope=budgetScope==='mine'?me:'couple';
- if(!cats.length){
-  openSheet('Préparer ton budget',
-   '<div class="trace-budget-setup-empty" role="status">'+
-   '<span class="trace-budget-setup-symbol" aria-hidden="true">＋</span>'+
-   '<strong>Une catégorie est nécessaire</strong>'+
-   '<p>Crée une catégorie '+esc(budgetKindLabel(kind).toLowerCase())+' ou récupère les catégories de départ. Aucune donnée budgétaire ne sera créée avant ta confirmation.</p>'+
-   '</div>'+
-   '<button class="primary full" id="budgetNoCatManage" type="button">Gérer les catégories</button>'+
-   '<button class="secondary full" id="budgetNoCatBack" type="button">Plus tard</button>');
-  $('#budgetNoCatManage').onclick=manageCategories;
-  $('#budgetNoCatBack').onclick=closeSheet;
-  return;
- }
- const options=cats.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join('');
- openSheet('Ajouter au budget',
-  '<div class="settings-hero trace-budget-sheet-context"><span class="pico large">'+uiIcon('calendar')+'</span>'+
-  '<div><b>'+esc(monthLabel(budgetMonth))+'</b><small>'+esc(budgetKindLabel(kind))+'</small></div></div>'+
-  budgetAmountField('budgetAddAmount',0)+
-  '<div class="trace-budget-fieldset"><div class="trace-budget-category-block">'+
-  '<label class="label2" for="budgetAddCategory">Catégorie</label><select class="input" id="budgetAddCategory">'+options+'</select></div>'+
-  budgetScopeChoices(initialScope)+'</div>'+budgetShareFields(null,initialScope,0)+
-  '<div id="traceBudgetShareError" role="status" class="trace-budget-share-error"></div>'+
-  '<div class="trace-budget-sheet-actions"><button class="primary full" id="saveBudgetAdd" type="button">Ajouter au budget</button>'+
-  '<button class="secondary full" id="cancelBudgetAdd" type="button">Annuler</button></div>'
- );
- $('#cancelBudgetAdd').onclick=closeSheet;
- const allocation=bindBudgetShareFields('#budgetAllocationScope','#budgetAddAmount');
- $('#saveBudgetAdd').onclick=async()=>{
-  const categoryId=$('#budgetAddCategory').value,amount=Number($('#budgetAddAmount').value),
-   owner=$('#budgetAllocationScope').value;
-  const error=$('#traceBudgetShareError');
-  if(!categoryId||!Number.isFinite(amount)||amount<0||amount>1e9){error.textContent='Vérifie la catégorie et le montant.';return;}
-  const rounded=Math.round(amount*100)/100;
-  let split;
-  try{split=allocation();}
-  catch(e){error.textContent=e.message;return;}
-  if(owner!==me&&owner!=='couple'){error.textContent='Choisis à qui appartient ce budget.';return;}
-  const existing=state.budgets.find(b=>b.month===budgetMonth&&b.scope===owner&&b.categoryId===categoryId);
-  const item={...(existing||{}),id:existing?.id||budgetDocId(),month:budgetMonth,scope:owner,categoryId,amount:rounded};
-  if(owner==='couple')item.shareAmounts=split;
-  else delete item.shareAmounts;
-  const btn=$('#saveBudgetAdd');btn.disabled=true;btn.textContent='Enregistrement…';
-  try{
-   await saveDocument('budgets',item);
-   if(existing)Object.assign(existing,item);else state.budgets.push(item);
-   closeSheet();renderBudget();renderHome();
-  }catch(err){btn.disabled=false;btn.textContent='Réessayer';error.textContent='Impossible de synchroniser. Réessaie.';console.error(err);}
- };
-}
+function openBudgetAdd(kind='variable'){openBudgetForm(kind,null);}
 function openBudgetEdit(id){
  const item=state.budgets.find(b=>b.id===id);
  if(!item)return;
- const category=cat(item.categoryId);
- openSheet('Modifier le budget',
+ if(item.scope!==me&&item.scope!=='couple'){
+  openSheet('Budget personnel','<p>'+esc(cat(item.categoryId).name)+' · '+budgetMoney(item.amount)+'</p><p>Seul le titulaire peut modifier ce poste personnel.</p>');
+  return;
+ }
+ openBudgetForm(categoryKind(cat(item.categoryId)),item);
+}
+function openBudgetForm(kind,item){
+ const month=item?.month||budgetMonth,initialScope=item?.scope||scope(budgetScope);
+ const cats=budgetCategoriesFor(kind).sort((a,b)=>a.name.localeCompare(b.name,'fr'));
+ const amountId=item?'budgetEditAmount':'budgetAddAmount',saveId=item?'saveBudgetEdit':'saveBudgetAdd',
+  cancelId=item?'cancelBudgetEdit':'cancelBudgetAdd',uid=me,hid=household?.id;
+ const options=cats.map(c=>'<option value="'+esc(c.id)+'"'+(c.id===item?.categoryId?' selected':'')+'>'+esc(c.name)+'</option>').join('');
+ const example=kind==='fixed'?'Ex. Musique, streaming, salle de sport':kind==='income'?'Ex. Missions, primes':'Ex. Sorties, loisirs';
+ openSheet(item?'Modifier le budget':'Ajouter au budget',
   '<div class="settings-hero trace-budget-sheet-context"><span class="pico large">'+uiIcon('calendar')+'</span>'+
-  '<div><b>'+esc(monthLabel(item.month))+'</b><small>'+esc(category.name)+'</small></div></div>'+
-  budgetAmountField('budgetEditAmount',item.amount)+
-  '<div class="trace-budget-fieldset">'+budgetScopeChoices(item.scope)+'</div>'+
-  budgetShareFields(item,item.scope,Number(item.amount||0))+
+  '<div><b>'+esc(monthLabel(month))+'</b><small>'+esc(budgetKindLabel(kind))+'</small></div></div>'+
+  budgetAmountField(amountId,item?.amount)+
+  '<div class="trace-budget-fieldset"><div class="trace-budget-category-block">'+
+  '<div class="b28-head"><label class="label2" id="budgetCatLabel" for="budgetAddCategory">Catégorie</label>'+
+  '<button type="button" id="budgetNewCategory" aria-controls="budgetNewName">+ Nouvelle catégorie</button></div>'+
+  '<select class="input" id="budgetAddCategory"><option value="">Choisir une catégorie</option>'+options+'</select>'+
+  '<input class="input" id="budgetNewName" maxlength="60" autocomplete="off" placeholder="'+example+'" hidden>'+
+  '<small id="budgetCategoryHint" hidden></small></div>'+
+  budgetScopeChoices(initialScope)+'</div>'+budgetShareFields(item,initialScope,item?.amount||0)+
   '<div id="traceBudgetShareError" role="status" class="trace-budget-share-error"></div>'+
-  '<div class="trace-budget-sheet-actions"><button class="primary full" id="saveBudgetEdit" type="button">Enregistrer</button>'+
-  '<button class="secondary full" id="cancelBudgetEdit" type="button">Annuler</button>'+
-  '<button class="secondary full trace-danger" id="deleteBudgetEdit" type="button">Supprimer ce poste du mois</button></div>'
- );
- $('#cancelBudgetEdit').onclick=closeSheet;
- const allocation=bindBudgetShareFields('#budgetAllocationScope','#budgetEditAmount');
- if(item.scope==='couple')$('#budgetShareFields').dataset.visited='yes';
- $('#deleteBudgetEdit').onclick=()=>{
+  '<div class="trace-budget-sheet-actions"><button class="primary full" id="'+saveId+'" type="button">'+(item?'Enregistrer':'Ajouter au budget')+'</button>'+
+  '<button class="secondary full" id="'+cancelId+'" type="button">Annuler</button>'+
+  (item?'<button class="secondary full trace-danger" id="deleteBudgetEdit" type="button">Supprimer ce poste du mois</button>':'')+'</div>');
+ const select=$('#budgetAddCategory'),input=$('#budgetNewName'),toggle=$('#budgetNewCategory'),
+  title=$('#budgetCatLabel'),amount=$('#'+amountId),btn=$('#'+saveId),error=$('#traceBudgetShareError'),
+  hint=$('#budgetCategoryHint'),joint=$('#budgetJoint'),allocation=bindBudgetShareFields(item,amount);
+ const current=()=>me===uid&&household?.id===hid&&btn.isConnected;
+ function changeMode(create){
+  input.hidden=!create;select.hidden=create;toggle.hidden=select.options.length<2;
+  toggle.textContent=create?'Choisir une catégorie':'+ Nouvelle catégorie';
+  toggle.setAttribute('aria-expanded',String(create));
+  title.htmlFor=create?input.id:select.id;title.textContent=create?'Nom de la catégorie':'Catégorie';
+  error.textContent='';hint.hidden=true;
+ }
+ changeMode(!cats.length);
+ toggle.onclick=()=>{changeMode(input.hidden);(input.hidden?select:input).focus();};
+ select.onchange=()=>{
+  error.textContent='';
+  hint.hidden=select.value!=='subscriptions';
+  hint.textContent='Pour suivre chaque abonnement séparément, crée une catégorie par service.';
+ };
+ input.oninput=()=>{error.textContent='';};
+ $('#'+cancelId).onclick=closeSheet;
+ if(item)$('#deleteBudgetEdit').onclick=()=>{
   openSheet('Supprimer ce poste de budget','<div class="empty-note">Supprimer '+esc(cat(item.categoryId).name)+
-  ' du budget de '+esc(monthLabel(item.month))+
-  ' ? Les transactions réelles ne seront pas supprimées.</div><button class="primary full" id="confirmBudgetDelete" style="margin-top:14px">Confirmer</button>'+
-  '<button class="secondary full" id="cancelBudgetDelete">Annuler</button>'+traceFeedback());
+   ' du budget de '+esc(monthLabel(month))+' ? Les opérations réelles seront conservées.</div>'+
+   '<button class="primary full" id="confirmBudgetDelete" style="margin-top:14px">Confirmer</button><button class="secondary full" id="cancelBudgetDelete">Annuler</button>'+traceFeedback());
   $('#cancelBudgetDelete').onclick=()=>openBudgetEdit(item.id);
   $('#confirmBudgetDelete').onclick=async()=>{
    $('#confirmBudgetDelete').disabled=true;
@@ -4164,25 +4150,61 @@ function openBudgetEdit(id){
    catch(e){$('#confirmBudgetDelete').disabled=false;traceNotice(e);}
   };
  };
- $('#saveBudgetEdit').onclick=async()=>{
-  const amount=Number($('#budgetEditAmount').value),owner=$('#budgetAllocationScope').value,
-   error=$('#traceBudgetShareError');
-  if(!Number.isFinite(amount)||amount<0||amount>1e9||![me,'couple'].includes(owner)){error.textContent='Montant ou attribution invalide.';return;}
-  const rounded=Math.round(amount*100)/100;
-  if(owner!==item.scope&&state.budgets.some(b=>b.id!==item.id&&b.month===item.month&&b.categoryId===item.categoryId&&b.scope===owner)){
-   error.textContent='Un poste existe déjà dans cette catégorie pour cette attribution. Modifie-le directement pour éviter un doublon.';return;
-  }
+ let pending=false;
+ btn.onclick=async()=>{
+  if(pending||!current())return;
+  const cents=budgetCents(amount.value),owner=joint.checked?'couple':me;
+  if(!cents){error.textContent='Indique un montant positif, avec deux décimales au maximum.';amount.focus();return;}
   let split;
-  try{split=allocation();}
-  catch(e){error.textContent=e.message;return;}
-  const next={...item,amount:rounded,scope:owner};
-  if(owner==='couple')next.shareAmounts=split;
-  else delete next.shareAmounts;
-  const btn=$('#saveBudgetEdit');btn.disabled=true;
+  try{split=allocation();}catch(e){error.textContent=e.message;return;}
+  const create=!input.hidden,type=kind==='income'?'income':'expense';
+  let category;
+  if(create){
+   const name=input.value.trim().replace(/\s+/g,' ');
+   if(name.length<2||name.length>60){error.textContent='Donne un nom à la catégorie (2 à 60 caractères).';input.focus();return;}
+   const found=state.categories.find(c=>!c.archived&&c.type===type&&budgetNameKey(c.name)===budgetNameKey(name));
+   if(found){
+    if(categoryKind(found)!==kind){error.textContent='Cette catégorie existe déjà dans les dépenses '+(categoryKind(found)==='fixed'?'fixes.':'variables.');return;}
+    changeMode(false);select.value=found.id;
+    error.textContent='Cette catégorie existe déjà. Elle est sélectionnée, tu peux la réutiliser.';return;
+   }
+   category={id:'cat_'+txDocId(),type,name,icon:kind==='fixed'?'◧':kind==='income'?'↗':'◇',group:kind,budgetKind:kind,custom:true,archived:false};
+  }else category=budgetCategoriesFor(kind).find(c=>c.id===select.value);
+  if(!category){error.textContent='Choisis une catégorie ou crée la tienne.';return;}
+  if(state.budgets.some(b=>b.id!==item?.id&&b.month===month&&b.scope===owner&&b.categoryId===category.id)){
+   error.textContent='Ce poste existe déjà ce mois-ci. Modifie sa ligne dans le budget ou crée une autre catégorie.';return;
+  }
+  const next={...(item||{}),id:item?.id||budgetDocId(),month,scope:owner,categoryId:category.id,amount:cents/100};
+  if(split)next.shareAmounts=split;else delete next.shareAmounts;
+  const controls=$$('#sheetBody button,#sheetBody input,#sheetBody select');
+  pending=true;controls.forEach(el=>el.disabled=true);btn.textContent='Enregistrement…';error.textContent='';
+  let created=false;
   try{
-   await saveDocument('budgets',next);Object.assign(item,next);
-   closeSheet();renderBudget();renderHome();
-  }catch(err){console.error(err);btn.disabled=false;error.textContent='Impossible de synchroniser. Réessaie.';}
+   if(create){
+    await saveDocument('categories',category);
+    if(me!==uid||household?.id!==hid)return;
+    if(!state.categories.some(c=>c.id===category.id))state.categories.push(category);
+    created=true;
+    if(current()){
+     select.add(new Option(category.name,category.id));select.value=category.id;changeMode(false);
+    }
+   }
+   await saveDocument('budgets',next);
+  }catch(err){
+   if(current()){
+    pending=false;controls.forEach(el=>el.disabled=false);btn.textContent='Réessayer';
+    error.textContent=(created?'Catégorie créée. ':'')+(traceWritesBlocked?'Recharge TRACE avant de continuer.':'Enregistrement incomplet. Vérifie ta connexion puis réessaie.');
+   }
+   return;
+  }
+  if(me!==uid||household?.id!==hid)return;
+  const idx=state.budgets.findIndex(b=>b.id===next.id);
+  if(idx<0)state.budgets.push(next);else state.budgets[idx]=next;
+  if(current())closeSheet();
+  renderBudget();renderHome();
+  const row=$$('[data-budget-edit]').find(el=>el.dataset.budgetEdit===next.id);
+  const extra=row?.closest('details[data-budget-extra]');
+  if(extra)extra.open=true;
  };
 }
 async function copyPreviousBudget(){
@@ -4197,7 +4219,7 @@ async function copyPreviousBudget(){
   const sumSource=source.reduce((n,b)=>n+Number(b.amount||0),0);
   openSheet('Copier le mois précédent',
     '<div class="settings-hero"><span class="pico large">'+uiIcon('calendar')+'</span><div><b>'+esc(monthLabel(prev))+' → '+esc(monthLabel(target))+'</b><small>'+(budgetScope==='mine'?'Budget personnel':'Budget Couple')+' · '+source.length+' postes</small></div></div>'+
-    '<div class="setting-summary"><span>Montant prévu à recopier</span><b>'+money(sumSource)+'</b></div>'+
+    '<div class="setting-summary"><span>Montant prévu à recopier</span><b>'+budgetMoney(sumSource)+'</b></div>'+
     (existing.length?'<div class="empty-note" style="margin-top:12px">Les catégories déjà présentes sur le mois sélectionné seront mises à jour avec les montants du mois précédent. Les autres postes déjà créés seront conservés.</div>':'<div class="empty-note" style="margin-top:12px">Le budget du mois précédent sera recopié sur le mois sélectionné. Les transactions réelles ne sont jamais modifiées.</div>')+
     '<p id="traceBudgetCopyError" role="status" class="trace-budget-share-error" aria-live="polite"></p>'+
     '<button class="primary full" id="confirmBudgetCopy" type="button" style="margin-top:16px">Copier le budget</button>'+
